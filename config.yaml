@@ -1,11 +1,11 @@
 gemini:
-  model_name: gemini-2.5-flash
+  model_name: gemini-3-flash-preview
   temperature: 0.3
   max_output_tokens: 2048
 
 llm:
   provider: gemini          # options: gemini, openai, ollama
-  model_name: gemini-2.5-flash
+  model_name: gemini-3-flash-preview
   temperature: 0.3
   max_tokens: 2048
   # base_url:               # for ollama (default: http://localhost:11434)

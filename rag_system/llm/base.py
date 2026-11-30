@@ -22,7 +22,7 @@ class LLMError(Exception):
 class LLMConfig:
     """Provider-agnostic configuration passed to every backend."""
     provider: str = "gemini"          # gemini | openai | ollama
-    model_name: str = "gemini-2.5-flash"
+    model_name: str = "gemini-3-flash-preview"
     temperature: float = 0.3
     max_tokens: int = 2048
     api_key: Optional[str] = None

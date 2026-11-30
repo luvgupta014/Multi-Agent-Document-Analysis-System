@@ -28,7 +28,7 @@ class GeminiLLM(BaseLLM):
         super().__init__(config)
         if not config.api_key:
             raise LLMError("GEMINI_API_KEY is required for the Gemini provider.")
-        genai.configure(api_key=config.api_key)
+        genai.configure(api_key=config.api_key, transport="rest")
         self._model = genai.GenerativeModel(config.model_name)
         logger.info(f"GeminiLLM initialised: {config.model_name}")
 
@@ -40,7 +40,14 @@ class GeminiLLM(BaseLLM):
     )
     def generate(self, prompt: str) -> str:
         try:
-            response = self._model.generate_content(prompt)
+            response = self._model.generate_content(
+                prompt,
+                generation_config={
+                    "temperature": self.config.temperature,
+                    "max_output_tokens": self.config.max_tokens,
+                },
+                request_options={"timeout": 30},
+            )
             return response.text
         except google.api_core.exceptions.ResourceExhausted:
             raise  # let tenacity handle the retry

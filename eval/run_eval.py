@@ -139,7 +139,7 @@ def run_ragas_eval(questions: List[Dict], vector_store: VectorStore) -> Dict:
     sample = questions[:10]
     rows = {"question": [], "answer": [], "contexts": [], "ground_truth": []}
 
-    llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", google_api_key=api_key)
+    llm = ChatGoogleGenerativeAI(model="gemini-3-flash-preview", google_api_key=api_key)
 
     for item in sample:
         q = item["question"]

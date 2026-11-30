@@ -67,7 +67,7 @@ class TestCreateLLM:
 
     def test_gemini_provider_selected(self):
         cfg = {
-            "llm": {"provider": "gemini", "model_name": "gemini-2.5-flash"},
+            "llm": {"provider": "gemini", "model_name": "gemini-3-flash-preview"},
         }
         mock_model = MagicMock()
         with patch("google.generativeai.configure"), \

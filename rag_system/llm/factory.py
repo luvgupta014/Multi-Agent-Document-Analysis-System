@@ -35,7 +35,7 @@ def create_llm(cfg: Dict[str, Any]) -> BaseLLM:
     legacy = cfg.get("gemini", {})
 
     provider = llm_cfg.get("provider", "gemini").lower()
-    model_name = llm_cfg.get("model_name") or legacy.get("model_name", "gemini-2.5-flash")
+    model_name = llm_cfg.get("model_name") or legacy.get("model_name", "gemini-3-flash-preview")
     temperature = float(llm_cfg.get("temperature", legacy.get("temperature", 0.3)))
     max_tokens = int(llm_cfg.get("max_tokens", legacy.get("max_output_tokens", 2048)))
     base_url = llm_cfg.get("base_url")

@@ -15,6 +15,7 @@ LLM calls are wrapped with retry inside each backend (Phase 3).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import List, Dict, Any, Optional
 import time
@@ -41,8 +42,8 @@ You are a routing assistant. Given the conversation history and the user's quest
 decide which action to take. Reply with ONLY a JSON object — no markdown, no extra text.
 
 Available actions:
-  "document_retrieval" — search the internal knowledge base (documents, reports, pipelines, roadmaps)
-  "sql_query"          — query the SQL database (structured/tabular data, model metrics, experiments)
+  "document_retrieval" — search the knowledge base (uploaded documents, PDFs, agreements, reports, pipelines, roadmaps)
+  "sql_query"          — query the SQLite database (tables: models, experiments)
   "web_search"         — search the web (current events, external information, general knowledge)
   "direct"             — answer directly without any tool (greetings, math, trivial questions)
 
@@ -58,7 +59,7 @@ class ManagerAgent:
         agent_id: str = "manager",
         mcp_url: str = "http://localhost:8000",
         api_key: Optional[str] = None,
-        model_name: str = "gemini-2.5-flash",
+        model_name: str = "gemini-3-flash-preview",
         llm: Optional[BaseLLM] = None,
         memory_turns: Optional[int] = None,
         similarity_threshold: Optional[float] = None,
@@ -370,7 +371,7 @@ Provide a clear, concise answer with source citations."""
         try:
             # 1. Routing decision
             route_span = trace.span("route", input={"question": question})
-            routing = self._route(question)
+            routing = await asyncio.to_thread(self._route, question)
             action = routing["action"]
             route_span.end(output=routing)
             logger.info(f"Manager decision: {action}")
@@ -379,7 +380,9 @@ Provide a clear, concise answer with source citations."""
             if action == "direct":
                 try:
                     history_prefix = self.memory.format_for_prompt()
-                    answer = self._call_llm(f"{history_prefix}Question: {question}")
+                    answer = await asyncio.to_thread(
+                        self._call_llm, f"{history_prefix}Question: {question}"
+                    )
                     self.memory.add("user", question)
                     self.memory.add("assistant", answer)
                     trace.update(output={"answer": answer}, metadata={"action": action})
@@ -433,7 +436,9 @@ Provide a clear, concise answer with source citations."""
                     {},
                 )
                 schema_hint = sql_tool.get("description", "")
-                specialist_query = self._generate_sql(question, schema=schema_hint)
+                specialist_query = await asyncio.to_thread(
+                    self._generate_sql, question, schema=schema_hint
+                )
                 logger.info(f"Generated SQL: {specialist_query}")
 
             ret_span = trace.span(
@@ -462,7 +467,9 @@ Provide a clear, concise answer with source citations."""
             synth_start = time.time()
             synth_span = trace.span("synthesize", input={"question": question})
             history_prefix = self.memory.format_for_prompt()
-            answer = self._synthesize_answer(question, search_results, history=history_prefix)
+            answer = await asyncio.to_thread(
+                self._synthesize_answer, question, search_results, history=history_prefix
+            )
             synth_ms = round((time.time() - synth_start) * 1000, 1)
             synth_span.end(output={"answer": answer}, metadata={"latency_ms": synth_ms})
 
