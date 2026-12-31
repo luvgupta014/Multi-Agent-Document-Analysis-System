@@ -18,6 +18,8 @@ from rag_system.settings import Settings
 
 ROOT = Path(__file__).resolve().parent.parent
 PLANNED = re.compile(r"planned in Task (\d+)")
+# Rich adds color codes when it detects GitHub Actions, even without a terminal.
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 GROUPS = ["config", "serve", "ingest", "reindex", "eval", "db", "llm", "chat", "keys", "admin"]
 COMMANDS = {
@@ -66,10 +68,11 @@ def test_entry_point_is_registered() -> None:
 
 def test_help_lists_every_group() -> None:
     result = runner.invoke(app, ["--help"])
+    output = ANSI.sub("", result.output)
 
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 0, output
     for group in GROUPS:
-        assert re.search(rf"\b{group}\b", result.output), f"{group} missing from rag --help"
+        assert re.search(rf"\b{group}\b", output), f"{group} missing from rag --help"
 
 
 def test_every_planned_command_exists() -> None:
@@ -85,7 +88,7 @@ def test_stubs_exit_2_and_name_their_task(path: str, extra: list[str]) -> None:
     result = runner.invoke(app, [*path.split(), *extra])
 
     assert result.exit_code == 2, result.output
-    assert f"planned in Task {task.group(1)}" in result.output
+    assert f"planned in Task {task.group(1)}" in ANSI.sub("", result.output)
 
 
 def test_config_show_prints_yaml_with_every_section() -> None:
@@ -108,6 +111,7 @@ def test_config_show_reflects_environment_override() -> None:
 def test_config_show_reports_invalid_settings_without_a_traceback() -> None:
     result = runner.invoke(app, ["config", "show"], env={"RAG__RETRIEVAL__TOP_K": "0"})
 
+    output = ANSI.sub("", result.output)
     assert result.exit_code == 1
-    assert "retrieval.top_k" in result.output
-    assert "Traceback" not in result.output
+    assert "retrieval.top_k" in output
+    assert "Traceback" not in output

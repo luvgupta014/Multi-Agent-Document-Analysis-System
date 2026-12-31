@@ -18,6 +18,8 @@ from typer.testing import CliRunner
 from rag_system.cli import app, serve_cmd
 
 ROOT = Path(__file__).resolve().parent.parent
+# Rich adds color codes when it detects GitHub Actions, even without a terminal.
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 runner = CliRunner()
 
 
@@ -105,11 +107,12 @@ def test_serve_mcp_unknown_name_fails_cleanly(
     monkeypatch.setattr(importlib, "import_module", imported.append)
 
     result = runner.invoke(app, ["serve", "mcp", name])
+    output = ANSI.sub("", result.output)
 
     assert result.exit_code == 2
-    assert "unknown MCP server" in result.output
-    assert "Available: fake" in result.output
-    assert "Traceback" not in result.output
+    assert "unknown MCP server" in output
+    assert "Available: fake" in output
+    assert "Traceback" not in output
     assert imported == []  # nothing outside the list is ever imported
 
 
