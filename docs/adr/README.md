@@ -7,6 +7,7 @@ An architecture decision record (ADR) is a short note about one decision that is
 | ADR | Decision | Status | Task |
 |---|---|---|---|
 | [0002](0002-uv-lockfile-and-cpu-torch.md) | Manage dependencies with uv and a committed lockfile; install PyTorch from the CPU-only index | Accepted | 2 |
+| [0003](0003-typed-settings-and-cli.md) | One typed settings package read in a fixed order (environment, `.env`, `config.yaml`, defaults), secrets never from `config.yaml`, and one `rag` CLI | Accepted | 3 |
 
 ## Naming
 

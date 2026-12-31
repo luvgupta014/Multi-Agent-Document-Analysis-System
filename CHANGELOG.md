@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Typed settings in `rag_system/settings/`, one module per section, built on pydantic-settings. Values come from `RAG__<SECTION>__<FIELD>` environment variables, the older names (`GEMINI_API_KEY`, `API_KEY`, `PORT` ...), `.env`, `config.yaml` and code defaults, in that order. Invalid values stop startup with a message that names the setting. See [ADR 0003](docs/adr/0003-typed-settings-and-cli.md).
+- The `rag` command line tool: `rag config show` (secrets masked), `rag serve api` and `rag serve mcp NAME`, plus placeholders that name the task that builds each later command.
+- Empty `rag_system/tools/` and `rag_system/mcp_servers/` packages that document the MCP server convention.
+- Wave 1 dependencies: mcp 2.4.1, sqlglot, ddgs, langchain-core, langchain-google-genai 4.6.1, langchain-openai, langchain-ollama, and respx for tests.
+
 - `uv.lock` pins the exact version of every dependency for every platform. Install with `uv sync`. See [ADR 0002](docs/adr/0002-uv-lockfile-and-cpu-torch.md).
 - A `dev` dependency group (pytest, pytest-asyncio, pytest-cov, ruff, mypy, pre-commit and type stubs) and `.python-version` (Python 3.12).
 - `.dockerignore`, so `.env`, virtual environments, `chroma_db/`, logs, SQLite files, `.git` and caches never enter a Docker build.
@@ -19,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - This changelog and an index of architecture decision records in [docs/adr/](docs/adr/README.md).
 
 ### Changed
+
+- `.env.example` documents every setting, one block per section, and leaves secrets empty. `config.yaml` is now an optional override file and is empty in the repository; its old values are the code defaults, so behavior is unchanged.
+- Logging setup reads level, folder, rotation, retention and JSON output from the settings. The old `logging` section of `config.yaml` was never read.
+- `similarity_threshold` has one default, 0.3, used by the manager and by `create_vector_store`.
+- The strict mypy list covers every package that later tasks create.
 
 - CI runs on pushes and pull requests to `master` (and `main`), with uv and its cache. It used to watch only `main`, which this repository doesn't have, so it never ran.
 - The Dockerfile installs from `uv.lock` with uv 0.14.0, keeps uv's download cache out of the image with a cache mount, and no longer installs `build-essential`.
@@ -36,9 +46,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- `rag_system/utils/config.py` (`load_config`) and the direct dependency on `python-dotenv`; pydantic-settings reads `.env` itself.
+- `GEMINI_MODEL` from `.env.example`. No code ever read it.
+
 - `requirements.txt`. `pyproject.toml` and `uv.lock` replace it.
 
 ### Security
+
+- Secrets are `SecretStr` and masked in `repr`, logs and `rag config show`. A secret in `config.yaml`, which is committed, is refused. Settings errors never print the rejected values, and CLI tracebacks don't print local variables.
+- Tests never read the developer's `.env`.
 
 - Locally built Docker images can no longer contain `.env`.
 - A gitleaks scan of the full git history (20 commits) found no leaked secrets.

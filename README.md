@@ -36,7 +36,7 @@ flowchart TB
 
 - **Structured Multi-Agent Routing:** `ManagerAgent` emits JSON routing decisions across four paths: `document_retrieval`, `sql_query`, `web_search`, and `direct`, with rolling multi-turn `ConversationMemory`.
 - **Hybrid Retrieval + Re-ranking:** Combines dense cosine vector search (`all-MiniLM-L6-v2` in ChromaDB) and `BM25Okapi` via Reciprocal Rank Fusion (`rrf_k: 60`), plus an optional `ms-marco-MiniLM-L-6-v2` cross-encoder re-ranker.
-- **Swappable LLM Backends:** Unified `BaseLLM` interface with Google Gemini, OpenAI, and local Ollama implementations configured via `config.yaml`, wrapped in `tenacity` retries.
+- **Swappable LLM Backends:** Unified `BaseLLM` interface with Google Gemini, OpenAI, and local Ollama implementations chosen in the settings, wrapped in `tenacity` retries.
 - **Specialists over MCP:** Document retriever (`SpecialistAgent`), read-only `SELECT` SQLite runner (`SQLSpecialistAgent`), and DuckDuckGo search (`WebSearchSpecialistAgent`) register dynamically with the MCP server.
 - **Multi-Format Ingestion:** Recursive and sentence-aware chunking for `.txt`, `.pdf` (`pypdf`), and `.docx` (`python-docx`) files, plus live indexing via `POST /upload`.
 - **Streaming & UI:** `GET /chat` Server-Sent Events endpoint paired with a Streamlit chat frontend (`ui/app.py`) showing streaming tokens, expandable source citations, agent routing, and document upload.
@@ -66,18 +66,7 @@ uv run python eval/run_eval.py --no-ragas
 
 It searches your local `chroma_db/` index, so any documents you have uploaded change its numbers. It also overwrites `eval/results.md`.
 
-Settings are controlled in [config.yaml](config.yaml):
-
-```yaml
-retrieval:
-  top_k: 5
-  similarity_threshold: 0.3
-  hybrid: true
-  rerank: false
-  rrf_k: 60
-chunking:
-  strategy: recursive
-```
+The retrieval settings (`top_k`, `similarity_threshold`, `hybrid`, `rerank`, `rrf_k`) and the chunking settings are described in [Configuration](#configuration).
 
 ## Quickstart
 
@@ -95,7 +84,7 @@ cp .env.example .env     # works in PowerShell too
 
 `uv sync` installs every dependency plus the dev tools (pytest, ruff, mypy, pre-commit). It takes PyTorch's CPU-only build on every platform. Prefix commands with `uv run` to use the environment without activating it.
 
-Set `GEMINI_API_KEY` in `.env` (or switch `llm.provider` to `openai` or `ollama` in `config.yaml`).
+Set `GEMINI_API_KEY` in `.env`, then check what the app will use with `uv run rag config show` (secrets are masked). See [Configuration](#configuration) for everything else.
 
 ### 2. Index Sample Documents
 
@@ -119,7 +108,7 @@ uv run python run_specialist.py
 # uv run python run_web_search.py       # Web search specialist (:8004)
 
 # Terminal 3: Manager REST API (:8002) or interactive CLI
-uv run python run_api.py
+uv run rag serve api       # or: uv run python run_api.py (listens on all interfaces)
 # uv run python run_manager.py
 
 # Terminal 4 (optional): Streamlit chat UI (:8501)
@@ -153,6 +142,32 @@ curl -X POST http://localhost:8002/upload \
 
 Include `-H "X-API-Key: <your-key>"` when `API_KEY` is set in `.env`.
 
+## Configuration
+
+All settings are typed and validated in [`rag_system/settings/`](rag_system/settings/), one module per section (`llm`, `retrieval`, `chunking`, `security`, `api`, `storage`, `observability` and more). Each value comes from the first of these sources that sets it:
+
+1. an environment variable named `RAG__<SECTION>__<FIELD>`, for example `RAG__RETRIEVAL__TOP_K=8`
+2. an older name that some fields still accept, such as `GEMINI_API_KEY`, `API_KEY`, `PORT` or `KB_CHUNK_SIZE`
+3. the same names in `.env`
+4. [`config.yaml`](config.yaml), which is empty in the repository; see the example inside it
+5. the default in the section module
+
+[`.env.example`](.env.example) lists every setting with its default. API keys are secrets: they are read only from the environment or `.env`, a secret in `config.yaml` is refused, and `rag config show` masks them. Invalid values, such as `RAG__RETRIEVAL__TOP_K=0` or a misspelled setting name, stop the app at startup with a message that names the setting. See [ADR 0003](docs/adr/0003-typed-settings-and-cli.md).
+
+```bash
+uv run rag config show                          # effective settings as YAML
+RAG__RETRIEVAL__TOP_K=8 uv run rag config show  # PowerShell: $env:RAG__RETRIEVAL__TOP_K = "8"
+```
+
+### The `rag` command
+
+| Command | What it does |
+|---|---|
+| `rag config show` | Print the effective settings, secrets masked |
+| `rag serve api [--host] [--port]` | Run the REST API (default `127.0.0.1:8002`) |
+| `rag serve mcp NAME [--transport stdio\|http]` | Run an MCP tool server from `rag_system/mcp_servers/` (Tasks 10 to 12 add them) |
+| `rag eval`, `ingest`, `reindex`, `db`, `llm`, `chat`, `keys`, `admin` | Planned; each says which task builds it |
+
 ## API & MCP Reference
 
 ### Manager REST API (`:8002`)
@@ -175,6 +190,9 @@ Include `-H "X-API-Key: <your-key>"` when `API_KEY` is set in `.env`.
 
 ```text
 rag_system/
+├── settings/               # Typed settings, one module per section (Task 3)
+├── cli/                    # The `rag` command, one module per command group
+├── tools/, mcp_servers/    # MCP tool logic and thin servers (Tasks 10-12)
 ├── agents/
 │   ├── manager.py          # JSON routing, memory, guardrails, synthesis
 │   ├── memory.py           # Rolling ConversationMemory window

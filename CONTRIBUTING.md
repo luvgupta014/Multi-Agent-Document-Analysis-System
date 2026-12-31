@@ -78,7 +78,7 @@ docs/adr/             # Architecture decision records
 
 ## Code Style
 
-- Keep functions small and readable; externalize configuration to `config.yaml` and `.env`.
+- Keep functions small and readable. Read configuration with `get_settings()` from `rag_system.settings`, never `os.getenv`; add new settings to the right module in `rag_system/settings/` and document them in `.env.example`.
 - Ruff sets the style (line length 100). Let `uv run ruff format .` handle formatting.
 - New packages get full type hints; add them to the strict `[[tool.mypy.overrides]]` list in `pyproject.toml`.
 - Add tests under `tests/` for new features or bug fixes. Tests must not call real LLM APIs or the network.
