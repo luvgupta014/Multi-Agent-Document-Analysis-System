@@ -43,6 +43,15 @@ dependencies = [
     # Settings and the `rag` command line (Task 3). pydantic-settings reads .env itself.
     "pydantic-settings[yaml]>=2.16.4",
     "typer>=0.35.0",
+    # MCP tool servers (Tasks 10-12): the official SDK v2, SQL parsing, keyless web search.
+    "mcp>=2.4.1",
+    "sqlglot>=30.41.0",
+    "ddgs>=9.16.3",
+    # LLM layer v2 (Task 13): LangChain chat models for Gemini, OpenAI-compatible and Ollama.
+    "langchain-core>=1.9.8",
+    "langchain-google-genai>=4.6.1",
+    "langchain-openai>=1.8.11",
+    "langchain-ollama>=1.2.0",
     # Utilities
     "loguru>=0.7.0",
     "pyyaml>=6.0.1",
@@ -63,6 +72,8 @@ dev = [
     "ruff==0.17.8",
     "mypy>=2.0",
     "pre-commit>=4.0",
+    # Mocks httpx calls in tests (Task 12 mocks Tavily with it).
+    "respx>=0.23.1",
     "types-pyyaml",
     "types-requests",
 ]

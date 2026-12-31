@@ -21,6 +21,7 @@ from typing import Any
 
 import yaml
 from loguru import logger
+from pydantic import SecretStr
 
 # ---------------------------------------------------------------------------
 # Project root on sys.path so rag_system imports work
@@ -164,7 +165,7 @@ def run_ragas_eval(questions: list[dict], vector_store: VectorStore) -> dict:
         ragas_emb = LangchainEmbeddingsWrapper(
             GoogleGenerativeAIEmbeddings(
                 model="models/embedding-001",
-                google_api_key=api_key,
+                api_key=SecretStr(api_key),
             )
         )
         result = evaluate(
