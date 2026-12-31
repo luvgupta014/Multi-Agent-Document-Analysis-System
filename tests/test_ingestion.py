@@ -122,18 +122,30 @@ class TestDocxLoader:
 
 
 class TestUploadEndpoint:
+    """/upload is an alias of /v1/upload until Task 16. Each test gets its own app (Task 4)."""
+
     @pytest.fixture
-    async def api_client(self):
+    def app(self):
+        from rag_system.api.v1.app import create_app
+        from rag_system.settings import Settings
+
+        return create_app(Settings())
+
+    @pytest.fixture
+    async def api_client(self, app):
         import httpx
 
-        from rag_system.api.app import app
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as ac:
+            yield ac
 
-        with patch.dict("os.environ", {"GEMINI_API_KEY": "fake-key"}):
-            async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app),
-                base_url="http://test",
-            ) as ac:
-                yield ac
+    @staticmethod
+    def _set_manager(app, manager) -> None:
+        from rag_system.api.v1.app import api_state
+
+        api_state(app).manager = manager
 
     async def test_upload_unsupported_type(self, api_client):
         """Uploading a .csv should return 422."""
@@ -144,7 +156,7 @@ class TestUploadEndpoint:
         )
         assert response.status_code == 422
 
-    async def test_upload_txt_success(self, api_client):
+    async def test_upload_txt_success(self, app, api_client):
         """Uploading a valid .txt file should index chunks and return 200."""
         content = "Solar energy is growing rapidly. " * 10
         data = io.BytesIO(content.encode())
@@ -156,14 +168,13 @@ class TestUploadEndpoint:
         mock_specialist = MagicMock()
         mock_specialist.vector_store = mock_vs
 
-        from rag_system.api import app as app_module
-
-        with patch.object(app_module, "_manager") as mock_mgr:
-            mock_mgr.specialist = mock_specialist
-            response = await api_client.post(
-                "/upload",
-                files={"file": ("solar.txt", data, "text/plain")},
-            )
+        mock_mgr = MagicMock()
+        mock_mgr.specialist = mock_specialist
+        self._set_manager(app, mock_mgr)
+        response = await api_client.post(
+            "/upload",
+            files={"file": ("solar.txt", data, "text/plain")},
+        )
 
         assert response.status_code == 200
         body = response.json()
@@ -173,7 +184,7 @@ class TestUploadEndpoint:
         assert body["file_type"] == "txt"
         mock_vs.add_documents.assert_called_once()
 
-    async def test_upload_docx_success(self, api_client, tmp_path):
+    async def test_upload_docx_success(self, app, api_client, tmp_path):
         """Uploading a .docx file should index chunks and return 200."""
         from docx import Document as DocxDocument
 
@@ -187,36 +198,33 @@ class TestUploadEndpoint:
         mock_specialist = MagicMock()
         mock_specialist.vector_store = mock_vs
 
-        from rag_system.api import app as app_module
-
-        with patch.object(app_module, "_manager") as mock_mgr:
-            mock_mgr.specialist = mock_specialist
-            response = await api_client.post(
-                "/upload",
-                files={
-                    "file": (
-                        "report.docx",
-                        buf,
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    )
-                },
-            )
+        mock_mgr = MagicMock()
+        mock_mgr.specialist = mock_specialist
+        self._set_manager(app, mock_mgr)
+        response = await api_client.post(
+            "/upload",
+            files={
+                "file": (
+                    "report.docx",
+                    buf,
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                )
+            },
+        )
 
         assert response.status_code == 200
         body = response.json()
         assert body["file_type"] == "docx"
         assert body["chunks_indexed"] >= 1
 
-    async def test_upload_no_manager(self, api_client):
+    async def test_upload_no_manager(self, app, api_client):
         """When manager is None (no API key), /upload returns 503."""
         data = io.BytesIO(b"Some text.")
-        from rag_system.api import app as app_module
-
-        with patch.object(app_module, "_manager", None):
-            response = await api_client.post(
-                "/upload",
-                files={"file": ("note.txt", data, "text/plain")},
-            )
+        self._set_manager(app, None)
+        response = await api_client.post(
+            "/upload",
+            files={"file": ("note.txt", data, "text/plain")},
+        )
         assert response.status_code == 503
 
     async def test_health_still_works(self, api_client):

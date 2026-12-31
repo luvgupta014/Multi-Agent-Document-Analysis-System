@@ -11,6 +11,8 @@ Routing actions:
   direct             — answer without retrieval
 
 Conversation memory keeps the last N turns in context (settings: legacy.memory_turns).
+Pass a ``session_id`` to ``answer_question`` to give each conversation its own memory
+(the API always does). Without one, every call shares ``self.memory``, as before Task 4.
 LLM calls are wrapped with retry inside each backend (Phase 3).
 """
 
@@ -24,7 +26,7 @@ from typing import Any
 import httpx
 from loguru import logger
 
-from rag_system.agents.memory import ConversationMemory
+from rag_system.agents.memory import ConversationMemory, SessionMemoryStore
 from rag_system.llm.base import BaseLLM
 from rag_system.llm.factory import create_llm
 from rag_system.mcp_server.models import Message
@@ -67,6 +69,7 @@ class ManagerAgent:
         injection_filter_mode: str | None = None,
         tracer: Tracer | None = None,
         settings: Settings | None = None,
+        sessions: SessionMemoryStore | None = None,
     ):
         s = settings or get_settings()
 
@@ -75,7 +78,17 @@ class ManagerAgent:
         self.agent_id = agent_id
         self.mcp_url = mcp_url
         self.metrics = MetricsCollector()
+        # Used when a caller passes no session_id (the REPL in run_manager.py).
         self.memory = ConversationMemory(max_turns=turns)
+        self.sessions: SessionMemoryStore = (
+            sessions
+            if sessions is not None
+            else SessionMemoryStore(
+                max_turns=turns,
+                max_sessions=s.api.max_sessions,
+                idle_timeout_seconds=s.api.session_idle_minutes * 60,
+            )
+        )
         self.default_top_k: int = s.retrieval.top_k
         self.similarity_threshold: float = (
             float(similarity_threshold)
@@ -123,16 +136,22 @@ class ManagerAgent:
     def _call_llm(self, prompt: str) -> str:
         return self._llm.generate(prompt)
 
+    def memory_for(self, session_id: str | None = None) -> ConversationMemory:
+        """The conversation memory of ``session_id``; the shared ``self.memory`` for None."""
+        return self.memory if session_id is None else self.sessions.get(session_id)
+
     # ------------------------------------------------------------------
     # Structured JSON routing
     # ------------------------------------------------------------------
 
-    def _route(self, question: str) -> dict[str, str]:
+    def _route(self, question: str, memory: ConversationMemory | None = None) -> dict[str, str]:
         """
         Ask the LLM which action to take. Returns a dict with keys
         'action' and 'reason'. Falls back to 'document_retrieval' on error.
         """
-        history_text = self.memory.format_for_prompt()
+        # Not `memory or self.memory`: an empty memory is falsy (it has __len__).
+        history = memory if memory is not None else self.memory
+        history_text = history.format_for_prompt()
         prompt = ROUTING_PROMPT_TEMPLATE.format(
             history=history_text,
             question=question,
@@ -339,14 +358,18 @@ Provide a clear, concise answer with source citations."""
     # Main entry point
     # ------------------------------------------------------------------
 
-    async def answer_question(self, question: str, top_k: int | None = None) -> dict[str, Any]:
+    async def answer_question(
+        self, question: str, top_k: int | None = None, session_id: str | None = None
+    ) -> dict[str, Any]:
+        """Answer one question. ``session_id`` selects the conversation memory to use."""
         logger.info(f"Processing question: {question}")
         total_start = time.time()
         trace = self.tracer.start_trace("answer_question", input={"question": question})
+        memory = self.memory_for(session_id)
 
         def _err(msg: str, error: str) -> dict:
-            self.memory.add("user", question)
-            self.memory.add("assistant", msg)
+            memory.add("user", question)
+            memory.add("assistant", msg)
             trace.update(output={"error": error}, metadata={"success": False})
             return {
                 "question": question,
@@ -361,7 +384,7 @@ Provide a clear, concise answer with source citations."""
         try:
             # 1. Routing decision
             route_span = trace.span("route", input={"question": question})
-            routing = await asyncio.to_thread(self._route, question)
+            routing = await asyncio.to_thread(self._route, question, memory)
             action = routing["action"]
             route_span.end(output=routing)
             logger.info(f"Manager decision: {action}")
@@ -369,12 +392,12 @@ Provide a clear, concise answer with source citations."""
             # 2. Direct answer (no specialist)
             if action == "direct":
                 try:
-                    history_prefix = self.memory.format_for_prompt()
+                    history_prefix = memory.format_for_prompt()
                     answer = await asyncio.to_thread(
                         self._call_llm, f"{history_prefix}Question: {question}"
                     )
-                    self.memory.add("user", question)
-                    self.memory.add("assistant", answer)
+                    memory.add("user", question)
+                    memory.add("assistant", answer)
                     trace.update(output={"answer": answer}, metadata={"action": action})
                     return {
                         "question": question,
@@ -460,15 +483,15 @@ Provide a clear, concise answer with source citations."""
             # 6. Synthesise
             synth_start = time.time()
             synth_span = trace.span("synthesize", input={"question": question})
-            history_prefix = self.memory.format_for_prompt()
+            history_prefix = memory.format_for_prompt()
             answer = await asyncio.to_thread(
                 self._synthesize_answer, question, search_results, history=history_prefix
             )
             synth_ms = round((time.time() - synth_start) * 1000, 1)
             synth_span.end(output={"answer": answer}, metadata={"latency_ms": synth_ms})
 
-            self.memory.add("user", question)
-            self.memory.add("assistant", answer[:200])  # store summary to keep prompt short
+            memory.add("user", question)
+            memory.add("assistant", answer[:200])  # store summary to keep prompt short
 
             total_ms = round((time.time() - total_start) * 1000, 1)
             logger.info(f"Total question processing time: {total_ms}ms")
@@ -507,4 +530,5 @@ Provide a clear, concise answer with source citations."""
             logger.error(f"Error processing question: {e}")
             return _err(f"An error occurred: {e!s}", str(e))
         finally:
-            self.tracer.flush()
+            # Sending traces is network I/O; keep it off the event loop.
+            await asyncio.to_thread(self.tracer.flush)
