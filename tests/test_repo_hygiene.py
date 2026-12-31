@@ -8,6 +8,7 @@ the image is the `docker` job in `.github/workflows/ci.yml`, which plants a fake
 from __future__ import annotations
 
 import importlib
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -69,6 +70,29 @@ class TestDockerIgnore:
         entries = _entries(ROOT / ".dockerignore")
         assert ".env.*" in entries
         assert "!.env.example" in entries
+
+
+class TestDockerfile:
+    @staticmethod
+    def _uv_sync_runs() -> list[str]:
+        text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        joined = re.sub(r"\\\n\s*", " ", text)  # join continuation lines
+        runs = [line.strip() for line in joined.splitlines() if line.strip().startswith("RUN")]
+        return [run for run in runs if "uv sync" in run]
+
+    def test_installs_only_locked_production_dependencies(self) -> None:
+        runs = self._uv_sync_runs()
+        assert runs, "Dockerfile does not install with uv sync"
+        for run in runs:
+            assert "--locked" in run and "--no-dev" in run, run
+
+    def test_uv_cache_stays_out_of_the_image(self) -> None:
+        # Otherwise every downloaded package is stored in the image a second time,
+        # next to the installed copy. The old pip install used --no-cache-dir.
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        no_cache_env = re.search(r"UV_NO_CACHE=(1|true)", dockerfile)
+        for run in self._uv_sync_runs():
+            assert no_cache_env or "--mount=type=cache" in run or "--no-cache" in run, run
 
 
 class TestGitIgnore:

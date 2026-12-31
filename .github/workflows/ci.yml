@@ -61,7 +61,16 @@ jobs:
         run: uv sync --locked
       - name: Pytest with coverage floor
         # fail_under in pyproject.toml makes this step fail below the coverage minimum.
-        run: uv run --no-sync pytest --cov --cov-report=term-missing:skip-covered
+        run: |
+          set -o pipefail
+          uv run --no-sync pytest --cov --cov-report=term-missing:skip-covered | tee pytest-output.txt
+      - name: Show the test results on the run page
+        # Notice annotations can be read without signing in, unlike the logs.
+        if: always()
+        run: |
+          result=$(grep -E '^=+ .* in [0-9.]+s' pytest-output.txt | tail -n 1 | sed -E 's/^=+ //; s/ =+$//' || true)
+          coverage=$(grep -oE 'Total coverage: [0-9.]+%' pytest-output.txt | tail -n 1 || true)
+          echo "::notice title=Test results::${result:-no pytest summary}; ${coverage:-no coverage total}"
 
   docker:
     name: Docker build (no secrets in the image)
@@ -88,8 +97,10 @@ jobs:
       - name: Check the app imports inside the image
         run: docker run --rm multi-agent-rag:ci python -c "import rag_system.api.app"
       - name: Report image size
-        # A notice annotation shows the size on the run's summary page.
+        # A notice annotation shows the size on the run's summary page. The two commands
+        # measure size differently, so both are reported; the log lists each layer.
         run: |
-          size=$(docker image ls multi-agent-rag:ci --format '{{.Size}}')
-          bytes=$(docker image inspect multi-agent-rag:ci --format '{{.Size}}')
-          echo "::notice title=Docker image size::${size} (${bytes} bytes)"
+          docker history multi-agent-rag:ci
+          listed=$(docker image ls multi-agent-rag:ci --format '{{.Size}}')
+          inspected=$(docker image inspect multi-agent-rag:ci --format '{{.Size}}')
+          echo "::notice title=Docker image size::docker image ls: ${listed}; docker image inspect: ${inspected} bytes"

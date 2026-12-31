@@ -12,12 +12,16 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 
 # Dependencies first, so this layer stays cached when only the code changes.
+# The cache mount keeps uv's download cache out of the image; without it, every
+# package would be stored twice (cached and installed).
 COPY pyproject.toml uv.lock .python-version ./
-RUN uv sync --locked --no-dev --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev --no-install-project
 
 # Project code. .dockerignore keeps .env, virtualenvs, the index and logs out.
 COPY . .
-RUN uv sync --locked --no-dev
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev
 
 ENV PATH="/app/.venv/bin:$PATH"
 
