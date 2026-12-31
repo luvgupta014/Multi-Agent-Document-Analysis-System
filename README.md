@@ -217,7 +217,7 @@ run_*.py                    # Entry points (MCP, specialists, API, CLI)
 | Component | Choice | Rationale |
 |---|---|---|
 | Vector Store | ChromaDB behind `BaseVectorStore` | Local persistence with zero external infra; swappable via base class |
-| Hybrid Search | BM25 + Cosine Dense + RRF (`k=60`) | Meant to catch exact terms (model names, metrics) that dense search can miss; on the current 30-question set it ties dense search (see [Retrieval Evaluation](#retrieval-evaluation)) |
+| Hybrid Search | BM25 + Cosine Dense + RRF (`k=60`) | Meant to catch exact terms (model names, metrics) that dense search can miss; on the current 30-question set it doesn't beat dense search (see [Retrieval Evaluation](#retrieval-evaluation)) |
 | Chunking | Recursive (`500` chars, `50` overlap) | Preserves paragraph/sentence boundaries better than fixed slices |
 | LLM Layer | `BaseLLM` + `tenacity` backoff | Provider-agnostic switching between Gemini, OpenAI, and Ollama; resilient to transient 429s |
 | Agent Bus | HTTP/JSON MCP server | Keeps specialists decoupled and independently deployable |
