@@ -4,16 +4,17 @@ Security utilities for RAG pipelines.
 Provides indirect prompt-injection detection and filtering for retrieved
 document chunks before they are placed into the LLM synthesis prompt.
 """
+
 from __future__ import annotations
 
 import re
-from typing import Dict, List, Pattern
-from loguru import logger
+from re import Pattern
 
+from loguru import logger
 
 # Patterns that signal an embedded instruction-override attempt inside a chunk.
 # Kept focused on imperative override phrases so normal domain text is unaffected.
-_INJECTION_PATTERNS: List[Pattern[str]] = [
+_INJECTION_PATTERNS: list[Pattern[str]] = [
     re.compile(
         r"ignore\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier)\s+"
         r"(?:instructions?|prompts?|rules?|directions?)",
@@ -77,10 +78,10 @@ def redact_injection_lines(text: str) -> str:
 
 
 def filter_retrieved_chunks(
-    chunks: List[Dict],
+    chunks: list[dict],
     enabled: bool = True,
     mode: str = "drop",
-) -> List[Dict]:
+) -> list[dict]:
     """
     Filter or redact retrieved chunks that contain prompt-injection attempts.
 
@@ -95,7 +96,7 @@ def filter_retrieved_chunks(
     if not enabled or not chunks:
         return chunks
 
-    safe_chunks: List[Dict] = []
+    safe_chunks: list[dict] = []
     for chunk in chunks:
         text = chunk.get("content") or chunk.get("snippet") or ""
         if not is_prompt_injection(text):

@@ -7,15 +7,15 @@ as a plain-text prefix that can be prepended to any LLM prompt.
 Design: in-memory only (no persistence).  Each ManagerAgent instance
 carries its own Memory object.  Phase 6 can persist to SQLite if needed.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List
 
 
 @dataclass
 class Turn:
-    role: str    # "user" or "assistant"
+    role: str  # "user" or "assistant"
     content: str
 
 
@@ -24,7 +24,7 @@ class ConversationMemory:
 
     def __init__(self, max_turns: int = 5) -> None:
         self.max_turns = max_turns
-        self._turns: List[Turn] = []
+        self._turns: list[Turn] = []
 
     def add(self, role: str, content: str) -> None:
         self._turns.append(Turn(role=role, content=content))

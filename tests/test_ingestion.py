@@ -6,16 +6,17 @@ Covers:
 - DocumentLoader.load_directory() with .docx files
 - /upload endpoint (txt, pdf, docx, unsupported type, empty file)
 """
+
 import io
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
-
 
 # ===========================================================================
 # Helpers
 # ===========================================================================
+
 
 def _make_txt(tmp_path: Path, name: str = "test.txt", content: str = "Hello world.") -> Path:
     p = tmp_path / name
@@ -23,11 +24,12 @@ def _make_txt(tmp_path: Path, name: str = "test.txt", content: str = "Hello worl
     return p
 
 
-def _make_docx(tmp_path: Path, name: str = "test.docx", paragraphs: list = None) -> Path:
+def _make_docx(tmp_path: Path, name: str = "test.docx", paragraphs: list | None = None) -> Path:
     """Create a minimal .docx file using python-docx."""
     from docx import Document as DocxDocument
+
     doc = DocxDocument()
-    for para in (paragraphs or ["First paragraph.", "Second paragraph."]):
+    for para in paragraphs or ["First paragraph.", "Second paragraph."]:
         doc.add_paragraph(para)
     p = tmp_path / name
     doc.save(str(p))
@@ -38,11 +40,14 @@ def _make_docx(tmp_path: Path, name: str = "test.docx", paragraphs: list = None)
 # TestDocxLoader
 # ===========================================================================
 
-class TestDocxLoader:
 
+class TestDocxLoader:
     def test_load_docx_returns_documents(self, tmp_path):
         from rag_system.knowledge_base.loader import DocumentLoader
-        path = _make_docx(tmp_path, paragraphs=["Climate change is real.", "Wind energy is growing."])
+
+        path = _make_docx(
+            tmp_path, paragraphs=["Climate change is real.", "Wind energy is growing."]
+        )
         docs = DocumentLoader.load_docx_file(str(path))
         assert len(docs) >= 1
         combined = " ".join(d.content for d in docs)
@@ -51,6 +56,7 @@ class TestDocxLoader:
 
     def test_load_docx_metadata(self, tmp_path):
         from rag_system.knowledge_base.loader import DocumentLoader
+
         path = _make_docx(tmp_path)
         docs = DocumentLoader.load_docx_file(str(path))
         assert docs[0].metadata["file_type"] == "docx"
@@ -58,11 +64,13 @@ class TestDocxLoader:
 
     def test_load_docx_missing_file(self):
         from rag_system.knowledge_base.loader import DocumentLoader
+
         docs = DocumentLoader.load_docx_file("/nonexistent/file.docx")
         assert docs == []
 
     def test_load_docx_recursive_strategy(self, tmp_path):
         from rag_system.knowledge_base.loader import DocumentLoader
+
         long_text = "Solar panels are efficient. " * 50
         path = _make_docx(tmp_path, paragraphs=[long_text])
         docs = DocumentLoader.load_docx_file(str(path), chunk_size=200, strategy="recursive")
@@ -73,6 +81,7 @@ class TestDocxLoader:
     def test_load_docx_missing_import(self, tmp_path):
         """When python-docx is not installed, returns empty list."""
         from rag_system.knowledge_base.loader import DocumentLoader
+
         path = _make_docx(tmp_path)
         with patch.dict("sys.modules", {"docx": None}):
             docs = DocumentLoader.load_docx_file(str(path))
@@ -82,6 +91,7 @@ class TestDocxLoader:
 
     def test_load_directory_includes_docx(self, tmp_path):
         from rag_system.knowledge_base.loader import DocumentLoader
+
         _make_txt(tmp_path, "a.txt", "Some text about climate.")
         _make_docx(tmp_path, "b.docx", ["Renewable energy overview."])
         docs = DocumentLoader.load_directory(str(tmp_path))
@@ -91,6 +101,7 @@ class TestDocxLoader:
 
     def test_load_directory_skips_unsupported(self, tmp_path):
         from rag_system.knowledge_base.loader import DocumentLoader
+
         (tmp_path / "ignore.csv").write_text("col1,col2\n1,2")
         _make_txt(tmp_path, "keep.txt", "Keep this.")
         docs = DocumentLoader.load_directory(str(tmp_path))
@@ -100,6 +111,7 @@ class TestDocxLoader:
 
     def test_load_directory_nonexistent(self):
         from rag_system.knowledge_base.loader import DocumentLoader
+
         docs = DocumentLoader.load_directory("/no/such/dir")
         assert docs == []
 
@@ -108,12 +120,14 @@ class TestDocxLoader:
 # TestUploadEndpoint
 # ===========================================================================
 
-class TestUploadEndpoint:
 
+class TestUploadEndpoint:
     @pytest.fixture
     async def api_client(self):
         import httpx
+
         from rag_system.api.app import app
+
         with patch.dict("os.environ", {"GEMINI_API_KEY": "fake-key"}):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app),
@@ -143,6 +157,7 @@ class TestUploadEndpoint:
         mock_specialist.vector_store = mock_vs
 
         from rag_system.api import app as app_module
+
         with patch.object(app_module, "_manager") as mock_mgr:
             mock_mgr.specialist = mock_specialist
             response = await api_client.post(
@@ -161,6 +176,7 @@ class TestUploadEndpoint:
     async def test_upload_docx_success(self, api_client, tmp_path):
         """Uploading a .docx file should index chunks and return 200."""
         from docx import Document as DocxDocument
+
         d = DocxDocument()
         d.add_paragraph("Climate policy is evolving. " * 10)
         buf = io.BytesIO()
@@ -172,11 +188,18 @@ class TestUploadEndpoint:
         mock_specialist.vector_store = mock_vs
 
         from rag_system.api import app as app_module
+
         with patch.object(app_module, "_manager") as mock_mgr:
             mock_mgr.specialist = mock_specialist
             response = await api_client.post(
                 "/upload",
-                files={"file": ("report.docx", buf, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+                files={
+                    "file": (
+                        "report.docx",
+                        buf,
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    )
+                },
             )
 
         assert response.status_code == 200
@@ -188,6 +211,7 @@ class TestUploadEndpoint:
         """When manager is None (no API key), /upload returns 503."""
         data = io.BytesIO(b"Some text.")
         from rag_system.api import app as app_module
+
         with patch.object(app_module, "_manager", None):
             response = await api_client.post(
                 "/upload",

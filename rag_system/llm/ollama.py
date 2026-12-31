@@ -5,6 +5,7 @@ Default base_url: http://localhost:11434
 Install Ollama: https://ollama.com/download
 Pull a model:   ollama pull llama3.2
 """
+
 from __future__ import annotations
 
 import httpx

@@ -1,3 +1,19 @@
+# WARNING: legacy blueprint. Do not deploy it.
+#
+# This is the original four-service Render Blueprint, kept only for reference.
+#
+# - It exposes internal services to the internet without authentication: the
+#   message bus (rag-mcp-server: /register, /send, /unregister) and the document
+#   specialist's /ingest endpoint. Anyone can register a fake agent and make the
+#   bus send requests to any URL they choose.
+# - Its builds now fail. Every buildCommand runs `pip install -r requirements.txt`,
+#   and requirements.txt was removed when dependencies moved to pyproject.toml
+#   and uv.lock.
+# - If these services are running on Render, suspend them in the Render dashboard.
+#
+# Task 25 of the rebuild replaces this file with a new single-service blueprint
+# that runs the Docker image.
+
 services:
   - type: web
     name: rag-mcp-server

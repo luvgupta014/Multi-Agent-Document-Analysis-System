@@ -5,13 +5,13 @@ from .security import filter_retrieved_chunks, is_prompt_injection, redact_injec
 from .tracing import Tracer, get_tracer
 
 __all__ = [
-    "load_config",
-    "setup_logging",
     "MetricsCollector",
     "QueryMetric",
-    "filter_retrieved_chunks",
-    "is_prompt_injection",
-    "redact_injection_lines",
     "Tracer",
+    "filter_retrieved_chunks",
     "get_tracer",
+    "is_prompt_injection",
+    "load_config",
+    "redact_injection_lines",
+    "setup_logging",
 ]

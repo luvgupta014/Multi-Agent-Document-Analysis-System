@@ -3,9 +3,15 @@ Logging configuration for the RAG system.
 
 Call setup_logging() once at the start of each service entry-point.
 """
-import sys
+
 import os
+import sys
+from typing import TYPE_CHECKING
+
 from loguru import logger
+
+if TYPE_CHECKING:
+    from loguru import Logger
 
 
 def setup_logging(
@@ -13,7 +19,7 @@ def setup_logging(
     log_dir: str = "logs",
     level: str = "INFO",
     json_logs: bool = False,
-) -> "logger":
+) -> "Logger":
     """
     Configure loguru for a service.
 

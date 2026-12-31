@@ -5,17 +5,19 @@ Initialises a Langfuse client only when LANGFUSE_PUBLIC_KEY and
 LANGFUSE_SECRET_KEY are both present and the `langfuse` package is installed.
 Otherwise all tracing calls degrade cleanly to lightweight no-ops.
 """
+
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, Optional
+from typing import Any
+
 from loguru import logger
 
 
 class _NoOpSpan:
     """No-op span returned when tracing is disabled."""
 
-    def end(self, output: Any = None, metadata: Optional[Dict] = None) -> None:
+    def end(self, output: Any = None, metadata: dict | None = None) -> None:
         return None
 
 
@@ -27,11 +29,11 @@ class _NoOpTrace:
         name: str,
         input: Any = None,
         output: Any = None,
-        metadata: Optional[Dict] = None,
+        metadata: dict | None = None,
     ) -> _NoOpSpan:
         return _NoOpSpan()
 
-    def update(self, output: Any = None, metadata: Optional[Dict] = None) -> None:
+    def update(self, output: Any = None, metadata: dict | None = None) -> None:
         return None
 
 
@@ -41,9 +43,9 @@ class _LangfuseSpanWrapper:
     def __init__(self, span_obj: Any) -> None:
         self._span = span_obj
 
-    def end(self, output: Any = None, metadata: Optional[Dict] = None) -> None:
+    def end(self, output: Any = None, metadata: dict | None = None) -> None:
         try:
-            kwargs: Dict[str, Any] = {}
+            kwargs: dict[str, Any] = {}
             if output is not None:
                 kwargs["output"] = output
             if metadata is not None:
@@ -64,10 +66,10 @@ class _LangfuseTraceWrapper:
         name: str,
         input: Any = None,
         output: Any = None,
-        metadata: Optional[Dict] = None,
+        metadata: dict | None = None,
     ) -> _LangfuseSpanWrapper | _NoOpSpan:
         try:
-            kwargs: Dict[str, Any] = {"name": name}
+            kwargs: dict[str, Any] = {"name": name}
             if input is not None:
                 kwargs["input"] = input
             if output is not None:
@@ -79,9 +81,9 @@ class _LangfuseTraceWrapper:
             logger.debug(f"Langfuse trace.span failed: {exc}")
             return _NoOpSpan()
 
-    def update(self, output: Any = None, metadata: Optional[Dict] = None) -> None:
+    def update(self, output: Any = None, metadata: dict | None = None) -> None:
         try:
-            kwargs: Dict[str, Any] = {}
+            kwargs: dict[str, Any] = {}
             if output is not None:
                 kwargs["output"] = output
             if metadata is not None:
@@ -105,9 +107,9 @@ class Tracer:
     def __init__(
         self,
         enabled: bool = True,
-        public_key: Optional[str] = None,
-        secret_key: Optional[str] = None,
-        host: Optional[str] = None,
+        public_key: str | None = None,
+        secret_key: str | None = None,
+        host: str | None = None,
     ) -> None:
         self._client = None
         self.enabled = False
@@ -139,12 +141,12 @@ class Tracer:
         self,
         name: str,
         input: Any = None,
-        metadata: Optional[Dict] = None,
+        metadata: dict | None = None,
     ) -> _LangfuseTraceWrapper | _NoOpTrace:
         if not self.enabled or self._client is None:
             return _NoOpTrace()
         try:
-            kwargs: Dict[str, Any] = {"name": name}
+            kwargs: dict[str, Any] = {"name": name}
             if input is not None:
                 kwargs["input"] = input
             if metadata is not None:

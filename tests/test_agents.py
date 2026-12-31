@@ -10,12 +10,12 @@ Tests for Phase 4 additions:
   - ManagerAgent memory integration
   - ManagerAgent._synthesize_answer SQL path
 """
+
 from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-
 
 # ---------------------------------------------------------------------------
 # ConversationMemory
@@ -79,7 +79,7 @@ class TestConversationMemory:
 # ---------------------------------------------------------------------------
 # SQL safety filter
 # ---------------------------------------------------------------------------
-from rag_system.agents.sql_specialist import _is_safe, _run_query, _ensure_sample_db
+from rag_system.agents.sql_specialist import _ensure_sample_db, _is_safe, _run_query
 
 
 class TestSQLSafety:
@@ -133,7 +133,10 @@ class TestEnsureSampleDB:
         db_file = str(tmp_path / "test.db")
         _ensure_sample_db(db_file)
         conn = sqlite3.connect(db_file)
-        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        tables = {
+            r[0]
+            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
         conn.close()
         assert "models" in tables
         assert "experiments" in tables
@@ -332,7 +335,9 @@ class TestManagerMemory:
         assert len(mgr.memory) == 2
 
     def test_memory_max_turns_configurable(self):
-        mgr = ManagerAgent(mcp_url="http://localhost:9999", llm=MagicMock(spec=BaseLLM), memory_turns=3)
+        mgr = ManagerAgent(
+            mcp_url="http://localhost:9999", llm=MagicMock(spec=BaseLLM), memory_turns=3
+        )
         assert mgr.memory.max_turns == 3
 
 
@@ -353,7 +358,9 @@ class TestSynthesizeSQLPath:
         assert isinstance(answer, str)
         # LLM was called with a prompt containing the row data
         call_args = mock_llm.generate.call_args[0][0]
-        assert "churn_v3" in call_args or "rows" in call_args.lower() or "results" in call_args.lower()
+        assert (
+            "churn_v3" in call_args or "rows" in call_args.lower() or "results" in call_args.lower()
+        )
 
     def test_no_results_returns_fallback(self):
         mock_llm = MagicMock(spec=BaseLLM)

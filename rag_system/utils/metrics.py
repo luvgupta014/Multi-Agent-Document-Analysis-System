@@ -1,5 +1,4 @@
 import time
-from typing import Dict, List, Optional
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -17,10 +16,9 @@ class QueryMetric:
 
 
 class MetricsCollector:
-
     def __init__(self):
-        self._queries: List[QueryMetric] = []
-        self._start_time: Optional[float] = None
+        self._queries: list[QueryMetric] = []
+        self._start_time: float | None = None
 
     def start_timer(self):
         self._start_time = time.time()
@@ -34,7 +32,7 @@ class MetricsCollector:
     def record_query(self, metric: QueryMetric):
         self._queries.append(metric)
 
-    def get_summary(self) -> Dict:
+    def get_summary(self) -> dict:
         if not self._queries:
             return {"total_queries": 0}
 
@@ -42,8 +40,12 @@ class MetricsCollector:
         failed = [q for q in self._queries if not q.success]
 
         avg_total = sum(q.total_time for q in successful) / len(successful) if successful else 0
-        avg_retrieval = sum(q.retrieval_time for q in successful) / len(successful) if successful else 0
-        avg_synthesis = sum(q.synthesis_time for q in successful) / len(successful) if successful else 0
+        avg_retrieval = (
+            sum(q.retrieval_time for q in successful) / len(successful) if successful else 0
+        )
+        avg_synthesis = (
+            sum(q.synthesis_time for q in successful) / len(successful) if successful else 0
+        )
 
         return {
             "total_queries": len(self._queries),
@@ -52,7 +54,7 @@ class MetricsCollector:
             "avg_total_time_ms": round(avg_total * 1000, 2),
             "avg_retrieval_time_ms": round(avg_retrieval * 1000, 2),
             "avg_synthesis_time_ms": round(avg_synthesis * 1000, 2),
-            "success_rate": round(len(successful) / len(self._queries) * 100, 1)
+            "success_rate": round(len(successful) / len(self._queries) * 100, 1),
         }
 
     def reset(self):

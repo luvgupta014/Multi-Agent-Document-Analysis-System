@@ -4,9 +4,10 @@ Entry point for the SQL Specialist Agent.
 Usage:
     python run_sql_specialist.py
 """
-from contextlib import asynccontextmanager
+
 import asyncio
 import os
+from contextlib import asynccontextmanager
 
 import uvicorn
 from dotenv import load_dotenv
@@ -25,7 +26,9 @@ def main():
     agents_cfg = cfg.get("agents", {})
 
     db_path = os.getenv("SQL_DB_PATH", str(agents_cfg.get("sql_db_path", "data/sample.db")))
-    port = int(os.getenv("PORT", os.getenv("SQL_SPECIALIST_PORT", str(agents_cfg.get("sql_port", 8003)))))
+    port = int(
+        os.getenv("PORT", os.getenv("SQL_SPECIALIST_PORT", str(agents_cfg.get("sql_port", 8003))))
+    )
 
     mcp_host = os.getenv("MCP_SERVER_HOST", "localhost")
     if mcp_host == "0.0.0.0":

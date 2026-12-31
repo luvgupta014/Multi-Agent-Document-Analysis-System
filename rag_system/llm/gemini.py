@@ -6,17 +6,18 @@ migration happens in Phase 3 (this file). We keep the existing dependency
 to avoid breaking the installed venv, but the abstraction means we can
 swap it out without touching any other code.
 """
+
 from __future__ import annotations
 
-import google.generativeai as genai
 import google.api_core.exceptions
+import google.generativeai as genai
+from loguru import logger
 from tenacity import (
     retry,
+    retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
-    retry_if_exception_type,
 )
-from loguru import logger
 
 from .base import BaseLLM, LLMConfig, LLMError
 

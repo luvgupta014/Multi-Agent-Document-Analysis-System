@@ -4,17 +4,18 @@ ChromaDB vector store wrapper.
 Uses cosine similarity (hnsw:space=cosine) so that similarity scores are
 directly interpretable: 1.0 = identical, 0.0 = orthogonal.
 """
-import chromadb
-from sentence_transformers import SentenceTransformer
-from typing import List, Dict, Optional
-from loguru import logger
+
 import os
+from typing import Any
+
+import chromadb
+from loguru import logger
+from sentence_transformers import SentenceTransformer
 
 from .loader import Document
 
 
 class VectorStore:
-
     def __init__(
         self,
         collection_name: str = "documents",
@@ -41,7 +42,7 @@ class VectorStore:
         self.embedding_model = SentenceTransformer(model_name)
         logger.info(f"VectorStore ready with {self.collection.count()} documents")
 
-    def add_documents(self, documents: List[Document], batch_size: int = 100):
+    def add_documents(self, documents: list[Document], batch_size: int = 100):
         if not documents:
             return
 
@@ -51,7 +52,8 @@ class VectorStore:
             batch = documents[i : i + batch_size]
             texts = [doc.content for doc in batch]
             ids = [str(doc.doc_id) for doc in batch]
-            metadatas = [doc.metadata for doc in batch]
+            # Chroma's Metadata type is stricter than our plain dicts; Task 6 types them properly.
+            metadatas: list[Any] = [doc.metadata for doc in batch]
 
             embeddings = self.embedding_model.encode(
                 texts,
@@ -72,8 +74,8 @@ class VectorStore:
         self,
         query: str,
         top_k: int = 5,
-        filter_metadata: Optional[Dict] = None,
-    ) -> List[Dict]:
+        filter_metadata: dict | None = None,
+    ) -> list[dict]:
         query_embedding = self.embedding_model.encode([query])[0].tolist()
 
         results = self.collection.query(
@@ -84,24 +86,29 @@ class VectorStore:
 
         formatted_results = []
 
-        if results["ids"] and len(results["ids"][0]) > 0:
-            for i in range(len(results["ids"][0])):
-                distance = results["distances"][0][i]
-                # With cosine space: distance ∈ [0, 2]; similarity = 1 - distance
-                similarity = 1.0 - distance
+        # One query was sent, so each field holds a single inner list.
+        ids = results["ids"][0] if results["ids"] else []
+        distances = (results["distances"] or [[]])[0]
+        documents = (results["documents"] or [[]])[0]
+        metadatas = (results["metadatas"] or [[]])[0]
 
-                if similarity < self.similarity_threshold:
-                    continue
+        for i, chunk_id in enumerate(ids):
+            distance = distances[i]
+            # With cosine space: distance ∈ [0, 2]; similarity = 1 - distance
+            similarity = 1.0 - distance
 
-                formatted_results.append(
-                    {
-                        "id": results["ids"][0][i],
-                        "content": results["documents"][0][i],
-                        "metadata": results["metadatas"][0][i],
-                        "similarity": round(similarity, 4),
-                        "distance": round(distance, 4),
-                    }
-                )
+            if similarity < self.similarity_threshold:
+                continue
+
+            formatted_results.append(
+                {
+                    "id": chunk_id,
+                    "content": documents[i],
+                    "metadata": metadatas[i],
+                    "similarity": round(similarity, 4),
+                    "distance": round(distance, 4),
+                }
+            )
 
         return formatted_results
 
@@ -113,7 +120,7 @@ class VectorStore:
         )
         logger.info("Vector store cleared")
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         return {
             "collection_name": self.collection.name,
             "document_count": self.collection.count(),

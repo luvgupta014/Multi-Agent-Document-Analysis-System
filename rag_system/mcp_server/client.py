@@ -1,9 +1,11 @@
 """
 Shared MCP registration helper used by specialist entry-point scripts.
 """
+
 from __future__ import annotations
 
 import asyncio
+
 import httpx
 from loguru import logger
 

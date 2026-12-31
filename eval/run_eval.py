@@ -12,12 +12,13 @@ Output:
     eval/results.md   - full report (overwritten on each run)
     stdout            - summary table
 """
+
 import argparse
 import os
 import sys
 import time
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Any
 
 import yaml
 from dotenv import load_dotenv
@@ -31,34 +32,34 @@ load_dotenv()
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from rag_system.knowledge_base.vector_store import VectorStore
 from rag_system.knowledge_base.retriever import HybridRetriever
-
+from rag_system.knowledge_base.vector_store import VectorStore
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
-def load_config() -> Dict:
+
+def load_config() -> dict:
     cfg_path = PROJECT_ROOT / "config.yaml"
     with open(cfg_path) as f:
         return yaml.safe_load(f)
 
 
-def load_golden_qa() -> List[Dict]:
+def load_golden_qa() -> list[dict]:
     qa_path = Path(__file__).parent / "golden_qa.yaml"
     with open(qa_path) as f:
         data = yaml.safe_load(f)
     return data["questions"]
 
 
-def recall_at_k(retrieved_ids: List[str], relevant_ids: List[str], k: int) -> float:
+def recall_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int) -> float:
     """1.0 if any relevant chunk appears in the top-k retrieved ids, else 0.0."""
     top_k = set(retrieved_ids[:k])
     return 1.0 if top_k & set(relevant_ids) else 0.0
 
 
-def reciprocal_rank(retrieved_ids: List[str], relevant_ids: List[str]) -> float:
+def reciprocal_rank(retrieved_ids: list[str], relevant_ids: list[str]) -> float:
     """1/rank of the first relevant chunk; 0 if none found."""
     relevant_set = set(relevant_ids)
     for rank, rid in enumerate(retrieved_ids, 1):
@@ -68,10 +69,10 @@ def reciprocal_rank(retrieved_ids: List[str], relevant_ids: List[str]) -> float:
 
 
 def run_retrieval_eval(
-    questions: List[Dict],
+    questions: list[dict],
     vector_store,  # VectorStore or HybridRetriever — both have .search()
-    k_values: List[int],
-) -> Dict[str, Any]:
+    k_values: list[int],
+) -> dict[str, Any]:
     """Run recall@k and MRR for all questions."""
     max_k = max(k_values)
     recall_sums = {k: 0.0 for k in k_values}
@@ -92,14 +93,16 @@ def run_retrieval_eval(
             recall_sums[k] += recalls[k]
         rr_sum += rr
 
-        per_question.append({
-            "question": question,
-            "relevant": relevant,
-            "retrieved_top5": retrieved_ids[:5],
-            "recalls": recalls,
-            "rr": round(rr, 4),
-            "top1_similarity": round(results[0]["similarity"], 4) if results else 0.0,
-        })
+        per_question.append(
+            {
+                "question": question,
+                "relevant": relevant,
+                "retrieved_top5": retrieved_ids[:5],
+                "recalls": recalls,
+                "rr": round(rr, 4),
+                "top1_similarity": round(results[0]["similarity"], 4) if results else 0.0,
+            }
+        )
 
     n = len(questions)
     return {
@@ -114,7 +117,8 @@ def run_retrieval_eval(
 # Ragas evaluation (optional — requires GEMINI_API_KEY and ragas package)
 # ---------------------------------------------------------------------------
 
-def run_ragas_eval(questions: List[Dict], vector_store: VectorStore) -> Dict:
+
+def run_ragas_eval(questions: list[dict], vector_store: VectorStore) -> dict:
     """
     Run Ragas faithfulness + answer_relevancy for a sample of questions.
 
@@ -122,12 +126,12 @@ def run_ragas_eval(questions: List[Dict], vector_store: VectorStore) -> Dict:
     Uses the first 10 questions to keep API costs low.
     """
     try:
-        from ragas import evaluate
-        from ragas.metrics import faithfulness, answer_relevancy
-        from ragas.llms import LangchainLLMWrapper
-        from ragas.embeddings import LangchainEmbeddingsWrapper
-        from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
         from datasets import Dataset
+        from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
+        from ragas import evaluate
+        from ragas.embeddings import LangchainEmbeddingsWrapper
+        from ragas.llms import LangchainLLMWrapper
+        from ragas.metrics import answer_relevancy, faithfulness
     except ImportError as e:
         logger.warning(f"Ragas/langchain not installed, skipping: {e}")
         return {"skipped": True, "reason": str(e)}
@@ -137,7 +141,7 @@ def run_ragas_eval(questions: List[Dict], vector_store: VectorStore) -> Dict:
         return {"skipped": True, "reason": "GEMINI_API_KEY not set"}
 
     sample = questions[:10]
-    rows = {"question": [], "answer": [], "contexts": [], "ground_truth": []}
+    rows: dict[str, list[Any]] = {"question": [], "answer": [], "contexts": [], "ground_truth": []}
 
     llm = ChatGoogleGenerativeAI(model="gemini-3-flash-preview", google_api_key=api_key)
 
@@ -192,9 +196,10 @@ def run_ragas_eval(questions: List[Dict], vector_store: VectorStore) -> Dict:
 # Report generation
 # ---------------------------------------------------------------------------
 
+
 def write_results_md(
-    retrieval: Dict,
-    ragas: Dict,
+    retrieval: dict,
+    ragas: dict,
     run_time: float,
     out_path: Path,
     hybrid: bool = False,
@@ -222,17 +227,17 @@ def write_results_md(
 
     md = f"""# Evaluation Results
 
-Generated: {time.strftime('%Y-%m-%d %H:%M:%S')}  
-Questions: {retrieval['n_questions']}  
+Generated: {time.strftime("%Y-%m-%d %H:%M:%S")}  
+Questions: {retrieval["n_questions"]}  
 Run time: {run_time:.1f}s
 
 ## Retrieval Metrics ({mode_label})
 
 | {recall_header} | MRR |
 |---|---|
-| {recall_row} | {retrieval['mrr']} |
+| {recall_row} | {retrieval["mrr"]} |
 
-## Ragas Metrics (LLM-judged, n={ragas.get('n_samples', 0)})
+## Ragas Metrics (LLM-judged, n={ragas.get("n_samples", 0)})
 
 {ragas_section}
 
@@ -262,14 +267,20 @@ Run time: {run_time:.1f}s
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main():
     parser = argparse.ArgumentParser(description="Run retrieval evaluation")
-    parser.add_argument("--k", nargs="+", type=int, default=[1, 3, 5, 10],
-                        help="k values for Recall@k (default: 1 3 5 10)")
-    parser.add_argument("--no-ragas", action="store_true",
-                        help="Skip Ragas LLM-judged evaluation")
-    parser.add_argument("--collection", default=None,
-                        help="ChromaDB collection name (overrides config.yaml)")
+    parser.add_argument(
+        "--k",
+        nargs="+",
+        type=int,
+        default=[1, 3, 5, 10],
+        help="k values for Recall@k (default: 1 3 5 10)",
+    )
+    parser.add_argument("--no-ragas", action="store_true", help="Skip Ragas LLM-judged evaluation")
+    parser.add_argument(
+        "--collection", default=None, help="ChromaDB collection name (overrides config.yaml)"
+    )
     args = parser.parse_args()
 
     cfg = load_config()

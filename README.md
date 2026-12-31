@@ -2,7 +2,7 @@
 
 A multi-agent RAG system built on FastAPI, ChromaDB, and a lightweight Model Context Protocol (MCP) message bus. A Manager Agent classifies incoming queries via structured JSON routing, dispatches work to Document, SQL, or Web Search specialists, checks retrieval relevance and prompt-injection guardrails, and streams grounded answers with source citations.
 
-[![CI](https://github.com/YOUR_USERNAME/Multi-Agent-Document-Analysis-System/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/Multi-Agent-Document-Analysis-System/actions)
+[![CI](https://github.com/luvgupta014/Multi-Agent-Document-Analysis-System/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/luvgupta014/Multi-Agent-Document-Analysis-System/actions/workflows/ci.yml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -44,21 +44,27 @@ flowchart TB
 
 ## Retrieval Evaluation
 
-Measured on 30 questions across the 5-document baseline corpus ([eval/golden_qa.yaml](eval/golden_qa.yaml)):
+Measured on the 30 questions in [eval/golden_qa.yaml](eval/golden_qa.yaml), on a clean index built from the five files in `docs/sample_documents/`. Both setups use the same recursive chunking (500 characters):
 
-| Metric | Dense Only (Baseline) | Hybrid BM25 + Dense (RRF) |
+| Metric | Dense only | Hybrid BM25 + dense (RRF) |
 |---|---:|---:|
-| Recall@1 | 0.233 | **0.367** |
-| Recall@3 | 0.500 | **0.600** |
+| Recall@1 | 0.367 | 0.367 |
+| Recall@3 | 0.600 | 0.600 |
 | Recall@5 | 0.767 | 0.733 |
-| Recall@10 | 0.867 | **0.933** |
-| MRR | 0.439 | **0.536** |
+| Recall@10 | 1.000 | 0.933 |
+| MRR | 0.540 | 0.536 |
+
+On this small set, hybrid search shows no measured benefit over dense search yet. The Recall@5 gap is a single question.
+
+An earlier version of this table compared dense search on sentence-aware chunks with hybrid search on recursive chunks. Two settings changed at once, so it overstated the gain from hybrid search. Task 5 of the rebuild replaces this evaluation with labels that survive chunking changes, a temporary index and a CI quality gate, and the table will be re-measured then.
 
 Run the offline evaluation harness:
 
 ```bash
-python eval/run_eval.py --no-ragas
+uv run python eval/run_eval.py --no-ragas
 ```
+
+It searches your local `chroma_db/` index, so any documents you have uploaded change its numbers. It also overwrites `eval/results.md`.
 
 Settings are controlled in [config.yaml](config.yaml):
 
@@ -77,21 +83,24 @@ chunking:
 
 ### 1. Install and Configure
 
-```bash
-python -m venv venv
-venv\Scripts\activate          # Windows
-# source venv/bin/activate     # Mac/Linux
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) once, then:
 
-pip install -r requirements.txt
-cp .env.example .env
+```bash
+git clone https://github.com/luvgupta014/Multi-Agent-Document-Analysis-System
+cd Multi-Agent-Document-Analysis-System
+
+uv sync                  # creates .venv with Python 3.12 and the exact versions in uv.lock
+cp .env.example .env     # works in PowerShell too
 ```
+
+`uv sync` installs every dependency plus the dev tools (pytest, ruff, mypy, pre-commit). It takes PyTorch's CPU-only build on every platform. Prefix commands with `uv run` to use the environment without activating it.
 
 Set `GEMINI_API_KEY` in `.env` (or switch `llm.provider` to `openai` or `ollama` in `config.yaml`).
 
 ### 2. Index Sample Documents
 
 ```bash
-python setup_knowledge_base.py
+uv run python setup_knowledge_base.py
 ```
 
 ### 3. Start Services
@@ -100,28 +109,31 @@ Run in separate terminals:
 
 ```bash
 # Terminal 1: MCP message router (:8000)
-python run_mcp_server.py
+uv run python run_mcp_server.py
 
 # Terminal 2: Document specialist (:8001)
-python run_specialist.py
+uv run python run_specialist.py
 
 # Optional additional specialists:
-# python run_sql_specialist.py   # SQL specialist (:8003)
-# python run_web_search.py       # Web search specialist (:8004)
+# uv run python run_sql_specialist.py   # SQL specialist (:8003)
+# uv run python run_web_search.py       # Web search specialist (:8004)
 
 # Terminal 3: Manager REST API (:8002) or interactive CLI
-python run_api.py
-# python run_manager.py
+uv run python run_api.py
+# uv run python run_manager.py
 
 # Terminal 4 (optional): Streamlit chat UI (:8501)
-streamlit run ui/app.py
+uv run streamlit run ui/app.py
 ```
 
 Or launch with Docker Compose:
 
 ```bash
-docker-compose up --build
+docker compose up --build                 # message router, specialists and the index loader
+docker compose --profile api up --build   # the same, plus the REST API on :8002
 ```
+
+The image installs the exact versions from `uv.lock`. `.dockerignore` keeps `.env`, virtual environments, `chroma_db/` and logs out of the build, so your keys never end up inside an image. Compose passes `GEMINI_API_KEY` to the containers at run time instead. CI builds the image with a fake `.env` in place and fails if the file shows up inside.
 
 ### Example Requests
 
@@ -205,7 +217,7 @@ run_*.py                    # Entry points (MCP, specialists, API, CLI)
 | Component | Choice | Rationale |
 |---|---|---|
 | Vector Store | ChromaDB behind `BaseVectorStore` | Local persistence with zero external infra; swappable via base class |
-| Hybrid Search | BM25 + Cosine Dense + RRF (`k=60`) | Captures exact terms (model names, metrics) alongside semantics; +57% Recall@1 over dense alone |
+| Hybrid Search | BM25 + Cosine Dense + RRF (`k=60`) | Meant to catch exact terms (model names, metrics) that dense search can miss; on the current 30-question set it ties dense search (see [Retrieval Evaluation](#retrieval-evaluation)) |
 | Chunking | Recursive (`500` chars, `50` overlap) | Preserves paragraph/sentence boundaries better than fixed slices |
 | LLM Layer | `BaseLLM` + `tenacity` backoff | Provider-agnostic switching between Gemini, OpenAI, and Ollama; resilient to transient 429s |
 | Agent Bus | HTTP/JSON MCP server | Keeps specialists decoupled and independently deployable |
@@ -215,13 +227,29 @@ run_*.py                    # Entry points (MCP, specialists, API, CLI)
 
 ## Deployment
 
-See [docs/deployment.md](docs/deployment.md) and [render.yaml](render.yaml) for Render Blueprint and Docker deployment instructions.
+> [!WARNING]
+> [render.yaml](render.yaml) is the legacy four-service Blueprint. It exposes the internal message bus and the specialist's `/ingest` endpoint without authentication, and its builds now fail because `requirements.txt` was removed. Don't deploy it, and suspend any services it created. Task 25 of the rebuild replaces it.
+
+[docs/deployment.md](docs/deployment.md) describes the legacy Render setup and a single Docker web service.
 
 ## Testing & CI
 
-CI runs on push and pull requests via [.github/workflows/ci.yml](.github/workflows/ci.yml) (`ruff check`, `pytest` with coverage, and `docker build`):
-
 ```bash
-ruff check rag_system tests
-pytest tests/ -v --cov=rag_system --cov-report=term-missing
+uv run ruff check .            # lint
+uv run ruff format --check .   # formatting
+uv run mypy                    # type check
+uv run pytest --cov            # tests; fails below the coverage floor in pyproject.toml
 ```
+
+Install the git hooks once with `uv run pre-commit install`. Before each commit they run ruff, ruff-format and [gitleaks](https://github.com/gitleaks/gitleaks), which blocks commits that contain API keys or other secrets. The first run takes a few minutes while pre-commit sets up the hooks.
+
+[CI](.github/workflows/ci.yml) runs on every push and pull request to `master`:
+
+| Job | What it checks |
+|---|---|
+| `lint` | `ruff check` and `ruff format --check` |
+| `typecheck` | `mypy`: lenient for the existing code, strict for new packages |
+| `test` | `pytest` with coverage; fails below 82% |
+| `docker` | builds the image with a fake `.env` in place, then fails if `.env`, a virtual environment, `chroma_db/`, logs or `.git` made it into the image |
+
+Each job installs the exact versions from `uv.lock` with `uv sync --locked`, which also fails if `uv.lock` is out of date with `pyproject.toml`.

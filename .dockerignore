@@ -1,0 +1,41 @@
+# Keep secrets, local state and caches out of Docker build contexts and images.
+# tests/test_repo_hygiene.py checks the critical entries; CI proves it on a real build.
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Virtual environments (the image builds its own from uv.lock)
+venv/
+.venv/
+env/
+
+# Version control and editor folders
+.git
+.github/
+.vscode/
+.idea/
+.kiro/
+
+# Local data that must never ship: vector index, logs, SQLite databases
+chroma_db/
+logs/
+data/*.db
+*.log
+
+# Python and tool caches, test and coverage output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# Build output
+build/
+dist/
+*.egg-info/

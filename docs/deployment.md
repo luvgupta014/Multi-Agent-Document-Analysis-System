@@ -1,5 +1,14 @@
 # Deploying to Render
 
+> [!WARNING]
+> **Legacy guide. Don't deploy the Blueprint below.**
+>
+> - [render.yaml](../render.yaml) is the original four-service Blueprint. It makes the internal message bus (`/register`, `/send`, `/unregister`) and the document specialist's `/ingest` endpoint public, with no authentication. Anyone can register a fake agent and make the bus send requests to any URL they choose.
+> - Its builds now fail: every `buildCommand` runs `pip install -r requirements.txt`, and `requirements.txt` was removed when dependencies moved to `pyproject.toml` and `uv.lock`.
+> - If these services are running on Render, suspend them in the Render dashboard.
+>
+> Task 25 of the rebuild replaces this guide and `render.yaml` with a single-service deployment.
+
 This repository includes a [render.yaml](../render.yaml) Blueprint that deploys the four services (`rag-mcp-server`, `rag-specialist`, `rag-api`, and `rag-ui`) on Render.
 
 ## 1. Blueprint Deploy (Recommended)

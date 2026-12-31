@@ -17,8 +17,7 @@ A simple in-memory token-bucket is applied per client IP:
 ``api.rate_limit_per_minute`` requests per 60-second window (default 60).
 Returns HTTP 429 when exceeded.
 """
-from contextlib import asynccontextmanager
-from typing import AsyncGenerator, List, Optional
+
 import asyncio
 import json
 import os
@@ -26,15 +25,17 @@ import shutil
 import tempfile
 import time
 from collections import defaultdict
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request, UploadFile, File, status
+import httpx
+from dotenv import load_dotenv
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-import httpx
-from pydantic import BaseModel, Field
-from dotenv import load_dotenv
 from loguru import logger
+from pydantic import BaseModel, Field
 
 from rag_system.agents.manager import ManagerAgent
 from rag_system.llm.base import LLMError
@@ -54,7 +55,7 @@ _cfg = load_config()
 # Auth
 # ---------------------------------------------------------------------------
 
-_API_KEY: Optional[str] = os.getenv("API_KEY") or _cfg.get("api", {}).get("key")
+_API_KEY: str | None = os.getenv("API_KEY") or _cfg.get("api", {}).get("key")
 
 
 def _check_api_key(request: Request) -> None:
@@ -74,8 +75,7 @@ def _check_api_key(request: Request) -> None:
 # ---------------------------------------------------------------------------
 
 _RATE_LIMIT: int = int(
-    os.getenv("RATE_LIMIT_PER_MINUTE")
-    or _cfg.get("api", {}).get("rate_limit_per_minute", 60)
+    os.getenv("RATE_LIMIT_PER_MINUTE") or _cfg.get("api", {}).get("rate_limit_per_minute", 60)
 )
 _rate_buckets: dict = defaultdict(list)  # ip -> [timestamps]
 
@@ -100,6 +100,7 @@ def _check_rate_limit(request: Request) -> None:
 # Pydantic schemas
 # ---------------------------------------------------------------------------
 
+
 class QueryRequest(BaseModel):
     question: str = Field(..., min_length=1, description="The question to answer")
     top_k: int = Field(5, ge=1, le=20, description="Number of document chunks to retrieve")
@@ -118,7 +119,7 @@ class QueryResponse(BaseModel):
     specialist_used: str
     total_time_ms: float
     success: bool
-    sources: List[dict] = []
+    sources: list[dict] = []
 
 
 class UploadResponse(BaseModel):
@@ -132,7 +133,7 @@ class UploadResponse(BaseModel):
 # App lifecycle
 # ---------------------------------------------------------------------------
 
-_manager: Optional[ManagerAgent] = None
+_manager: ManagerAgent | None = None
 
 
 @asynccontextmanager
@@ -146,7 +147,10 @@ async def lifespan(app: FastAPI):
 
     try:
         provider = _cfg.get("llm", {}).get("provider", "gemini").lower()
-        if provider == "gemini" and os.getenv("GEMINI_API_KEY", "").strip() == "your_gemini_api_key_here":
+        if (
+            provider == "gemini"
+            and os.getenv("GEMINI_API_KEY", "").strip() == "your_gemini_api_key_here"
+        ):
             raise LLMError("GEMINI_API_KEY still has placeholder value.")
 
         llm = create_llm(_cfg)
@@ -196,6 +200,7 @@ app.add_middleware(
 # SSE helpers
 # ---------------------------------------------------------------------------
 
+
 async def _sse_stream(question: str, manager: ManagerAgent) -> AsyncGenerator[str, None]:
     """
     Run answer_question() and yield the answer word-by-word as SSE events,
@@ -215,17 +220,20 @@ async def _sse_stream(question: str, manager: ManagerAgent) -> AsyncGenerator[st
         await asyncio.sleep(0)  # yield to event loop between tokens
 
     # Final event with metadata
-    done_payload = json.dumps({
-        "done": True,
-        "specialist_used": specialist,
-        "sources": sources,
-    })
+    done_payload = json.dumps(
+        {
+            "done": True,
+            "specialist_used": specialist,
+            "sources": sources,
+        }
+    )
     yield f"data: {done_payload}\n\n"
 
 
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+
 
 @app.get(
     "/chat",
@@ -242,7 +250,7 @@ async def chat(request: Request, q: str) -> StreamingResponse:
 
     if not q.strip():
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Query parameter 'q' must not be empty.",
         )
 
@@ -308,7 +316,7 @@ async def upload(request: Request, file: UploadFile = File(...)) -> UploadRespon
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in allowed:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Unsupported file type '{suffix}'. Allowed: {', '.join(sorted(allowed))}",
         )
 
@@ -318,7 +326,7 @@ async def upload(request: Request, file: UploadFile = File(...)) -> UploadRespon
             detail="Manager agent not initialized. Check GEMINI_API_KEY.",
         )
 
-    tmp_path: Optional[Path] = None
+    tmp_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
             shutil.copyfileobj(file.file, tmp)
@@ -338,7 +346,7 @@ async def upload(request: Request, file: UploadFile = File(...)) -> UploadRespon
 
         if not docs:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="No text could be extracted from the uploaded file.",
             )
 
@@ -351,21 +359,19 @@ async def upload(request: Request, file: UploadFile = File(...)) -> UploadRespon
             _manager.specialist.vector_store.add_documents(docs)
         else:
             ingested_via_mcp = False
-            payload = {
-                "documents": [
-                    {"content": d.content, "metadata": d.metadata}
-                    for d in docs
-                ]
-            }
+            payload = {"documents": [{"content": d.content, "metadata": d.metadata} for d in docs]}
             try:
                 specialists = await _manager.discover_specialists()
                 doc_specialists = [
-                    s for s in specialists
+                    s
+                    for s in specialists
                     if any(t.get("name") == "document_retriever" for t in s.get("tools", []))
                 ]
                 async with httpx.AsyncClient(timeout=30.0) as client:
                     for spec in doc_specialists:
-                        resp = await client.post(f"{spec['endpoint'].rstrip('/')}/ingest", json=payload)
+                        resp = await client.post(
+                            f"{spec['endpoint'].rstrip('/')}/ingest", json=payload
+                        )
                         resp.raise_for_status()
                         ingested_via_mcp = True
             except Exception as exc:
@@ -373,6 +379,7 @@ async def upload(request: Request, file: UploadFile = File(...)) -> UploadRespon
 
             if not ingested_via_mcp:
                 from rag_system.knowledge_base.base_store import create_vector_store
+
                 create_vector_store(_cfg).add_documents(docs)
 
         logger.info(f"Uploaded '{file.filename}': {len(docs)} chunks indexed")

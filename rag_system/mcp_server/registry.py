@@ -1,13 +1,11 @@
-from typing import Dict, List, Optional
 from loguru import logger
 
 from .models import AgentRegistration
 
 
 class AgentRegistry:
-
     def __init__(self):
-        self._agents: Dict[str, AgentRegistration] = {}
+        self._agents: dict[str, AgentRegistration] = {}
         logger.info("Agent registry initialized")
 
     def register_agent(self, registration: AgentRegistration) -> bool:
@@ -19,15 +17,16 @@ class AgentRegistry:
         logger.info(f"Registered: {registration.name} ({registration.agent_id})")
         return True
 
-    def get_agent(self, agent_id: str) -> Optional[AgentRegistration]:
+    def get_agent(self, agent_id: str) -> AgentRegistration | None:
         return self._agents.get(agent_id)
 
-    def list_agents(self) -> List[AgentRegistration]:
+    def list_agents(self) -> list[AgentRegistration]:
         return list(self._agents.values())
 
-    def find_agents_with_tool(self, tool_name: str) -> List[AgentRegistration]:
+    def find_agents_with_tool(self, tool_name: str) -> list[AgentRegistration]:
         return [
-            agent for agent in self._agents.values()
+            agent
+            for agent in self._agents.values()
             if any(tool.name == tool_name for tool in agent.tools)
         ]
 
@@ -38,15 +37,11 @@ class AgentRegistry:
             return True
         return False
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         return {
             "total_agents": len(self._agents),
             "agents": [
-                {
-                    "id": agent.agent_id,
-                    "name": agent.name,
-                    "tools": [t.name for t in agent.tools]
-                }
+                {"id": agent.agent_id, "name": agent.name, "tools": [t.name for t in agent.tools]}
                 for agent in self._agents.values()
-            ]
+            ],
         }

@@ -8,10 +8,11 @@ Design decisions:
 - Subclasses raise `LLMError` on unrecoverable failures so callers
   can handle them uniformly regardless of provider.
 """
+
 from __future__ import annotations
+
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Optional
 
 
 class LLMError(Exception):
@@ -21,12 +22,13 @@ class LLMError(Exception):
 @dataclass
 class LLMConfig:
     """Provider-agnostic configuration passed to every backend."""
-    provider: str = "gemini"          # gemini | openai | ollama
+
+    provider: str = "gemini"  # gemini | openai | ollama
     model_name: str = "gemini-3-flash-preview"
     temperature: float = 0.3
     max_tokens: int = 2048
-    api_key: Optional[str] = None
-    base_url: Optional[str] = None    # used by Ollama / OpenAI-compatible endpoints
+    api_key: str | None = None
+    base_url: str | None = None  # used by Ollama / OpenAI-compatible endpoints
     extra: dict = field(default_factory=dict)
 
 

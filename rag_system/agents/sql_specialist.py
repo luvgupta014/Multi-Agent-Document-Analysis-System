@@ -16,17 +16,18 @@ Point config.yaml → agents.sql_db_path at any SQLite file.
 A sample DB is created automatically at data/sample.db if the path
 does not exist (useful for demos and tests).
 """
+
 from __future__ import annotations
 
 import re
 import sqlite3
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, status
 from loguru import logger
 
-from rag_system.mcp_server.models import Tool, AgentRegistration, Message
+from rag_system.mcp_server.models import AgentRegistration, Message, Tool
 
 # Keywords that must NOT appear in an allowed query
 _FORBIDDEN = re.compile(
@@ -42,12 +43,10 @@ def _is_safe(sql: str) -> bool:
     stripped = sql.strip()
     if not stripped.upper().startswith("SELECT"):
         return False
-    if _FORBIDDEN.search(stripped):
-        return False
-    return True
+    return not _FORBIDDEN.search(stripped)
 
 
-def _run_query(db_path: str, sql: str) -> Dict[str, Any]:
+def _run_query(db_path: str, sql: str) -> dict[str, Any]:
     """Execute a safe SELECT and return columns + rows."""
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
@@ -150,7 +149,7 @@ class SQLSpecialistAgent:
         self.app = FastAPI(title=f"Specialist: {name}", description=description)
         self._setup_routes()
 
-    def get_tools(self) -> List[Tool]:
+    def get_tools(self) -> list[Tool]:
         return [
             Tool(
                 name="sql_query",
@@ -179,7 +178,7 @@ class SQLSpecialistAgent:
 
     def _setup_routes(self) -> None:
 
-        @self.app.post("/execute", response_model=Dict)
+        @self.app.post("/execute", response_model=dict)
         async def execute_tool(message: Message):
             if message.tool != "sql_query":
                 raise HTTPException(

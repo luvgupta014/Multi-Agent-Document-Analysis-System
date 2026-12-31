@@ -4,6 +4,7 @@ Unit tests for eval/run_eval.py helpers.
 Tests the pure-Python metric functions (recall_at_k, reciprocal_rank)
 and the YAML loader without touching ChromaDB or the LLM.
 """
+
 import sys
 from pathlib import Path
 
@@ -13,15 +14,14 @@ import pytest
 EVAL_DIR = Path(__file__).parent.parent / "eval"
 sys.path.insert(0, str(EVAL_DIR))
 
-from run_eval import recall_at_k, reciprocal_rank, load_golden_qa
-
+from run_eval import load_golden_qa, recall_at_k, reciprocal_rank
 
 # ---------------------------------------------------------------------------
 # recall_at_k
 # ---------------------------------------------------------------------------
 
-class TestRecallAtK:
 
+class TestRecallAtK:
     def test_hit_at_1(self):
         assert recall_at_k(["a", "b", "c"], ["a"], k=1) == 1.0
 
@@ -48,8 +48,8 @@ class TestRecallAtK:
 # reciprocal_rank
 # ---------------------------------------------------------------------------
 
-class TestReciprocalRank:
 
+class TestReciprocalRank:
     def test_first_position(self):
         assert reciprocal_rank(["a", "b", "c"], ["a"]) == pytest.approx(1.0)
 
@@ -77,8 +77,8 @@ class TestReciprocalRank:
 # load_golden_qa
 # ---------------------------------------------------------------------------
 
-class TestGoldenQA:
 
+class TestGoldenQA:
     def test_loads_30_questions(self):
         questions = load_golden_qa()
         assert len(questions) == 30
@@ -95,8 +95,10 @@ class TestGoldenQA:
     def test_chunk_ids_have_correct_format(self):
         questions = load_golden_qa()
         valid_stems = {
-            "climate_info", "renewable_energy",
-            "model_performance_report", "data_pipeline_architecture",
+            "climate_info",
+            "renewable_energy",
+            "model_performance_report",
+            "data_pipeline_architecture",
             "future_feature_roadmap",
         }
         for q in questions:
@@ -113,8 +115,10 @@ class TestGoldenQA:
             for chunk_id in q["relevant_chunks"]:
                 stems.add(chunk_id.rsplit("_chunk_", 1)[0])
         assert stems == {
-            "climate_info", "renewable_energy",
-            "model_performance_report", "data_pipeline_architecture",
+            "climate_info",
+            "renewable_energy",
+            "model_performance_report",
+            "data_pipeline_architecture",
             "future_feature_roadmap",
         }
 

@@ -1,0 +1,39 @@
+# Architecture decision records
+
+An architecture decision record (ADR) is a short note about one decision that is hard to reverse: what we chose, what else we considered, and what follows from it. ADRs are never rewritten after they are accepted. When a decision changes, a new ADR supersedes the old one, and the old one's status says so.
+
+## Index
+
+| ADR | Decision | Status | Task |
+|---|---|---|---|
+| [0002](0002-uv-lockfile-and-cpu-torch.md) | Manage dependencies with uv and a committed lockfile; install PyTorch from the CPU-only index | Accepted | 2 |
+
+## Naming
+
+Files are named `00NN-<slug>.md`, where `NN` is the number of the task that made the decision, so tasks that run in parallel never pick the same number. Add a row to the index above for every new ADR.
+
+## Template
+
+```markdown
+# NNNN. <Decision in a few words>
+
+- **Status:** Proposed | Accepted | Superseded by [NNNN](NNNN-slug.md)
+- **Date:** YYYY-MM-DD
+- **Task:** NN
+
+## Context
+
+What problem forces a decision now? Include the facts and numbers that matter.
+
+## Decision
+
+What we chose, stated so that someone could check whether the code follows it.
+
+## Alternatives considered
+
+Each option we rejected, and why.
+
+## Consequences
+
+What gets easier, what gets harder, and what later work this commits us to.
+```

@@ -13,24 +13,25 @@ Routing actions:
 Conversation memory keeps the last N turns in context (config: agents.memory_turns).
 LLM calls are wrapped with retry inside each backend (Phase 3).
 """
+
 from __future__ import annotations
 
 import asyncio
 import json
-from typing import List, Dict, Any, Optional
 import time
+from typing import Any
+
 import httpx
 from loguru import logger
 
+from rag_system.agents.memory import ConversationMemory
+from rag_system.llm.base import BaseLLM
+from rag_system.llm.factory import create_llm
 from rag_system.mcp_server.models import Message
 from rag_system.utils.config import load_config
 from rag_system.utils.metrics import MetricsCollector, QueryMetric
 from rag_system.utils.security import filter_retrieved_chunks
 from rag_system.utils.tracing import Tracer, get_tracer
-from rag_system.llm.base import BaseLLM
-from rag_system.llm.factory import create_llm
-from rag_system.agents.memory import ConversationMemory
-
 
 SYNTHESIS_SYSTEM_PROMPT = """You are a meticulous technical analyst. Your job is to synthesize a clear, concise answer based only on the provided context and the user's question. You must:
 1. Only use information from the provided context passages.
@@ -53,19 +54,18 @@ Reply format: {{"action": "<one of the four actions above>", "reason": "<one sen
 
 
 class ManagerAgent:
-
     def __init__(
         self,
         agent_id: str = "manager",
         mcp_url: str = "http://localhost:8000",
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
         model_name: str = "gemini-3-flash-preview",
-        llm: Optional[BaseLLM] = None,
-        memory_turns: Optional[int] = None,
-        similarity_threshold: Optional[float] = None,
-        prompt_injection_filter: Optional[bool] = None,
-        injection_filter_mode: Optional[str] = None,
-        tracer: Optional[Tracer] = None,
+        llm: BaseLLM | None = None,
+        memory_turns: int | None = None,
+        similarity_threshold: float | None = None,
+        prompt_injection_filter: bool | None = None,
+        injection_filter_mode: str | None = None,
+        tracer: Tracer | None = None,
     ):
         cfg = load_config()
         retrieval_cfg = cfg.get("retrieval", {})
@@ -110,13 +110,16 @@ class ManagerAgent:
         elif api_key is not None:
             if not api_key:
                 raise ValueError("GEMINI_API_KEY is required!")
-            from rag_system.llm.gemini import GeminiLLM
             from rag_system.llm.base import LLMConfig
-            self._llm = GeminiLLM(LLMConfig(
-                provider="gemini",
-                model_name=model_name,
-                api_key=api_key,
-            ))
+            from rag_system.llm.gemini import GeminiLLM
+
+            self._llm = GeminiLLM(
+                LLMConfig(
+                    provider="gemini",
+                    model_name=model_name,
+                    api_key=api_key,
+                )
+            )
         else:
             self._llm = create_llm(cfg)
 
@@ -133,7 +136,7 @@ class ManagerAgent:
     # Structured JSON routing
     # ------------------------------------------------------------------
 
-    def _route(self, question: str) -> Dict[str, str]:
+    def _route(self, question: str) -> dict[str, str]:
         """
         Ask the LLM which action to take. Returns a dict with keys
         'action' and 'reason'. Falls back to 'document_retrieval' on error.
@@ -154,7 +157,7 @@ class ManagerAgent:
             valid = {"document_retrieval", "sql_query", "web_search", "direct"}
             if action not in valid:
                 action = "document_retrieval"
-            logger.info(f"Routing decision: action={action}, reason={decision.get('reason','')}")
+            logger.info(f"Routing decision: action={action}, reason={decision.get('reason', '')}")
             return {"action": action, "reason": decision.get("reason", "")}
         except Exception as exc:
             logger.warning(f"Routing failed ({exc}), defaulting to document_retrieval")
@@ -164,7 +167,7 @@ class ManagerAgent:
     # Legacy compatibility — kept for existing tests
     # ------------------------------------------------------------------
 
-    def _should_use_retrieval(self, question: str, available_tools: List[str]) -> bool:
+    def _should_use_retrieval(self, question: str, available_tools: list[str]) -> bool:
         """Return True if the question needs document retrieval."""
         if "document_retriever" not in available_tools:
             return False
@@ -175,22 +178,18 @@ class ManagerAgent:
     # MCP agent discovery and selection
     # ------------------------------------------------------------------
 
-    async def discover_specialists(self) -> List[Dict]:
+    async def discover_specialists(self) -> list[dict]:
         async with httpx.AsyncClient() as client:
             response = await client.get(f"{self.mcp_url}/agents")
             response.raise_for_status()
 
             agents = response.json()
-            specialists = [
-                agent for agent in agents if agent["agent_id"] != self.agent_id
-            ]
+            specialists = [agent for agent in agents if agent["agent_id"] != self.agent_id]
 
             logger.info(f"Found {len(specialists)} specialist(s)")
             return specialists
 
-    def _select_specialist(
-        self, question: str, specialists: List[Dict]
-    ) -> Optional[Dict]:
+    def _select_specialist(self, question: str, specialists: list[dict]) -> dict | None:
         """Score specialists by keyword overlap with the question description."""
         if not specialists:
             return None
@@ -232,9 +231,9 @@ class ManagerAgent:
     # ------------------------------------------------------------------
 
     async def query_specialist(
-        self, specialist: Dict, query: str, top_k: int = 5, tool: str = "document_retriever"
-    ) -> Dict:
-        params: Dict[str, Any] = {"query": query}
+        self, specialist: dict, query: str, top_k: int = 5, tool: str = "document_retriever"
+    ) -> dict:
+        params: dict[str, Any] = {"query": query}
         if tool == "document_retriever":
             params["top_k"] = top_k
         message = Message(
@@ -266,7 +265,7 @@ class ManagerAgent:
     # Answer synthesis — document retrieval path
     # ------------------------------------------------------------------
 
-    def _synthesize_answer(self, question: str, search_results: Dict, history: str = "") -> str:
+    def _synthesize_answer(self, question: str, search_results: dict, history: str = "") -> str:
         results = search_results.get("results", [])
 
         # SQL result path — format table rows as context
@@ -328,7 +327,7 @@ Provide a clear, concise answer with source citations."""
             return answer
         except Exception as e:
             logger.error(f"LLM API error: {e}")
-            return f"Error generating answer: {str(e)}"
+            return f"Error generating answer: {e!s}"
 
     def _generate_sql(self, question: str, schema: str = "") -> str:
         """Translate a natural-language question into a single SQLite SELECT statement."""
@@ -349,12 +348,12 @@ Provide a clear, concise answer with source citations."""
     # Main entry point
     # ------------------------------------------------------------------
 
-    async def answer_question(self, question: str, top_k: Optional[int] = None) -> Dict[str, Any]:
+    async def answer_question(self, question: str, top_k: int | None = None) -> dict[str, Any]:
         logger.info(f"Processing question: {question}")
         total_start = time.time()
         trace = self.tracer.start_trace("answer_question", input={"question": question})
 
-        def _err(msg: str, error: str) -> Dict:
+        def _err(msg: str, error: str) -> dict:
             self.memory.add("user", question)
             self.memory.add("assistant", msg)
             trace.update(output={"error": error}, metadata={"success": False})
@@ -431,7 +430,7 @@ Provide a clear, concise answer with source citations."""
             # 5. Query the specialist
             specialist_query = question
             if target_tool == "sql_query":
-                sql_tool = next(
+                sql_tool: dict[str, Any] = next(
                     (t for t in specialist.get("tools", []) if t.get("name") == "sql_query"),
                     {},
                 )
@@ -443,7 +442,11 @@ Provide a clear, concise answer with source citations."""
 
             ret_span = trace.span(
                 "retrieve",
-                input={"question": question, "specialist": specialist["agent_id"], "tool": target_tool},
+                input={
+                    "question": question,
+                    "specialist": specialist["agent_id"],
+                    "tool": target_tool,
+                },
             )
             search_results = await self.query_specialist(
                 specialist,
@@ -511,6 +514,6 @@ Provide a clear, concise answer with source citations."""
 
         except Exception as e:
             logger.error(f"Error processing question: {e}")
-            return _err(f"An error occurred: {str(e)}", str(e))
+            return _err(f"An error occurred: {e!s}", str(e))
         finally:
             self.tracer.flush()

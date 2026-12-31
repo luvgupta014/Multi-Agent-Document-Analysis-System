@@ -4,10 +4,11 @@ Entry point for the Web Search Specialist Agent.
 Usage:
     python run_web_search.py
 """
-from contextlib import asynccontextmanager
+
 import asyncio
 import os
 import sys
+from contextlib import asynccontextmanager
 
 import uvicorn
 from dotenv import load_dotenv
@@ -27,7 +28,9 @@ def main():
     agents_cfg = cfg.get("agents", {})
 
     if not agents_cfg.get("web_search_enabled", True):
-        logger.info("Web search specialist disabled in config.yaml (agents.web_search_enabled=false)")
+        logger.info(
+            "Web search specialist disabled in config.yaml (agents.web_search_enabled=false)"
+        )
         sys.exit(0)
 
     port = int(

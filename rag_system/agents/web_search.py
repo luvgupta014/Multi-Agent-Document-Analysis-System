@@ -7,17 +7,17 @@ Falls back to a simple DDG HTML scrape if the JSON API returns nothing.
 The agent exposes a single tool: `web_search`.
 The Manager routes questions about current events / external knowledge here.
 """
+
 from __future__ import annotations
 
 import json
-from typing import List, Dict
 
 import httpx
 from fastapi import FastAPI, HTTPException, status
 from loguru import logger
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
-from rag_system.mcp_server.models import Tool, AgentRegistration, Message
+from rag_system.mcp_server.models import AgentRegistration, Message, Tool
 
 DDG_INSTANT_URL = "https://api.duckduckgo.com/"
 MAX_RESULTS = 5
@@ -30,7 +30,7 @@ TIMEOUT = 10.0
     retry=retry_if_exception_type(httpx.TransportError),
     reraise=True,
 )
-def _ddg_search(query: str) -> List[Dict[str, str]]:
+def _ddg_search(query: str) -> list[dict[str, str]]:
     """
     Call the DuckDuckGo Instant Answer API and return a list of
     {"title": ..., "snippet": ..., "url": ...} dicts.
@@ -50,15 +50,17 @@ def _ddg_search(query: str) -> List[Dict[str, str]]:
         logger.warning(f"DDG search failed: {exc}")
         return []
 
-    results: List[Dict[str, str]] = []
+    results: list[dict[str, str]] = []
 
     # AbstractText is the main Instant Answer snippet
     if data.get("AbstractText"):
-        results.append({
-            "title": data.get("Heading", "DuckDuckGo Abstract"),
-            "snippet": data["AbstractText"],
-            "url": data.get("AbstractURL", ""),
-        })
+        results.append(
+            {
+                "title": data.get("Heading", "DuckDuckGo Abstract"),
+                "snippet": data["AbstractText"],
+                "url": data.get("AbstractURL", ""),
+            }
+        )
 
     # RelatedTopics contains additional results
     for topic in data.get("RelatedTopics", []):
@@ -66,11 +68,13 @@ def _ddg_search(query: str) -> List[Dict[str, str]]:
             break
         # Topics can be nested (sub-topics have a "Topics" key)
         if "Text" in topic:
-            results.append({
-                "title": topic.get("Text", "")[:80],
-                "snippet": topic.get("Text", ""),
-                "url": topic.get("FirstURL", ""),
-            })
+            results.append(
+                {
+                    "title": topic.get("Text", "")[:80],
+                    "snippet": topic.get("Text", ""),
+                    "url": topic.get("FirstURL", ""),
+                }
+            )
 
     return results[:MAX_RESULTS]
 
@@ -96,7 +100,7 @@ class WebSearchSpecialistAgent:
         self._setup_routes()
         logger.info(f"WebSearchSpecialist ready on port {port}")
 
-    def get_tools(self) -> List[Tool]:
+    def get_tools(self) -> list[Tool]:
         return [
             Tool(
                 name="web_search",
@@ -130,7 +134,7 @@ class WebSearchSpecialistAgent:
 
     def _setup_routes(self) -> None:
 
-        @self.app.post("/execute", response_model=Dict)
+        @self.app.post("/execute", response_model=dict)
         async def execute_tool(message: Message):
             if message.tool != "web_search":
                 raise HTTPException(

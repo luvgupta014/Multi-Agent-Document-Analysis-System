@@ -6,15 +6,16 @@ Usage:
     llm = create_llm(cfg)          # cfg is the parsed config.yaml dict
     answer = llm.generate(prompt)
 """
+
 from __future__ import annotations
 
 import os
-from typing import Dict, Any
+from typing import Any
 
 from .base import BaseLLM, LLMConfig, LLMError
 
 
-def create_llm(cfg: Dict[str, Any]) -> BaseLLM:
+def create_llm(cfg: dict[str, Any]) -> BaseLLM:
     """
     Instantiate an LLM from the application config dict.
 
@@ -50,6 +51,7 @@ def create_llm(cfg: Dict[str, Any]) -> BaseLLM:
             api_key=api_key,
         )
         from .gemini import GeminiLLM
+
         return GeminiLLM(config)
 
     elif provider == "openai":
@@ -63,6 +65,7 @@ def create_llm(cfg: Dict[str, Any]) -> BaseLLM:
             base_url=base_url,
         )
         from .openai_llm import OpenAILLM
+
         return OpenAILLM(config)
 
     elif provider == "ollama":
@@ -74,10 +77,8 @@ def create_llm(cfg: Dict[str, Any]) -> BaseLLM:
             base_url=base_url or "http://localhost:11434",
         )
         from .ollama import OllamaLLM
+
         return OllamaLLM(config)
 
     else:
-        raise LLMError(
-            f"Unknown LLM provider: '{provider}'. "
-            "Valid options: gemini, openai, ollama"
-        )
+        raise LLMError(f"Unknown LLM provider: '{provider}'. Valid options: gemini, openai, ollama")

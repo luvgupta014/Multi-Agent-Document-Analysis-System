@@ -7,20 +7,20 @@ All features are toggled via config.yaml:
   retrieval.rerank: true/false
   retrieval.rrf_k:  RRF constant (default 60)
 """
+
 from __future__ import annotations
 
-from typing import List, Dict, Optional
 from loguru import logger
-
 
 # ---------------------------------------------------------------------------
 # Reciprocal Rank Fusion
 # ---------------------------------------------------------------------------
 
+
 def reciprocal_rank_fusion(
-    ranked_lists: List[List[str]],
+    ranked_lists: list[list[str]],
     k: int = 60,
-) -> List[tuple[str, float]]:
+) -> list[tuple[str, float]]:
     """
     Fuse multiple ranked lists of document IDs using RRF.
 
@@ -31,7 +31,7 @@ def reciprocal_rank_fusion(
     Returns:
         List of (doc_id, rrf_score) sorted by descending score.
     """
-    scores: Dict[str, float] = {}
+    scores: dict[str, float] = {}
     for ranking in ranked_lists:
         for rank, doc_id in enumerate(ranking, start=1):
             scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (k + rank)
@@ -41,6 +41,7 @@ def reciprocal_rank_fusion(
 # ---------------------------------------------------------------------------
 # HybridRetriever
 # ---------------------------------------------------------------------------
+
 
 class HybridRetriever:
     """
@@ -65,9 +66,9 @@ class HybridRetriever:
         self._rerank_model_name = rerank_model
         self._cross_encoder = None
         self._bm25 = None
-        self._bm25_corpus: List[str] = []
-        self._bm25_ids: List[str] = []
-        self._bm25_metadatas: List[Dict] = []
+        self._bm25_corpus: list[str] = []
+        self._bm25_ids: list[str] = []
+        self._bm25_metadatas: list[dict] = []
 
         if hybrid:
             self._build_bm25_index()
@@ -127,9 +128,10 @@ class HybridRetriever:
         """Load the cross-encoder model for re-ranking."""
         try:
             from sentence_transformers import CrossEncoder
+
             self._cross_encoder = CrossEncoder(self._rerank_model_name)
             logger.info(f"Cross-encoder loaded: {self._rerank_model_name}")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - any load failure just disables reranking
             logger.warning(f"Cross-encoder unavailable ({exc}) — reranking disabled.")
             self.rerank = False
 
@@ -141,8 +143,8 @@ class HybridRetriever:
         self,
         query: str,
         top_k: int = 5,
-        filter_metadata: Optional[Dict] = None,
-    ) -> List[Dict]:
+        filter_metadata: dict | None = None,
+    ) -> list[dict]:
         """
         Retrieve the top-k most relevant chunks for *query*.
 
@@ -155,9 +157,11 @@ class HybridRetriever:
         # --- 1. Dense retrieval -------------------------------------------
         # Fetch more candidates than top_k so fusion has room to rerank
         fetch_k = top_k * 3 if self.hybrid else top_k
-        dense_results = self.vector_store.search(query, top_k=fetch_k, filter_metadata=filter_metadata)
+        dense_results = self.vector_store.search(
+            query, top_k=fetch_k, filter_metadata=filter_metadata
+        )
         dense_ids = [r["id"] for r in dense_results]
-        id_to_result: Dict[str, Dict] = {r["id"]: r for r in dense_results}
+        id_to_result: dict[str, dict] = {r["id"]: r for r in dense_results}
 
         if not self.hybrid or self._bm25 is None:
             results = dense_results[:top_k]

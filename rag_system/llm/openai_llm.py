@@ -1,10 +1,11 @@
 """
 OpenAI backend — uses the openai Python SDK (>=1.0).
 
-Install: pip install openai
-Not in requirements.txt by default to keep the base install lean;
+Install: uv add openai
+Not a dependency in pyproject.toml by default, to keep the base install lean;
 the factory raises a clear error if the package is missing.
 """
+
 from __future__ import annotations
 
 from loguru import logger
@@ -26,9 +27,7 @@ class OpenAILLM(BaseLLM):
         try:
             from openai import OpenAI
         except ImportError as exc:
-            raise LLMError(
-                "openai package not installed. Run: pip install openai"
-            ) from exc
+            raise LLMError("openai package not installed. Run: pip install openai") from exc
 
         kwargs: dict = {"api_key": config.api_key}
         if config.base_url:

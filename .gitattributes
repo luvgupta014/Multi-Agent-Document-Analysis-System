@@ -1,0 +1,10 @@
+# Store text with LF line endings everywhere, so Windows checkouts and Linux CI agree.
+* text=auto eol=lf
+
+# Binary files: never convert line endings or diff as text.
+*.pdf binary
+*.db binary
+*.docx binary
+*.png binary
+*.jpg binary
+*.gif binary

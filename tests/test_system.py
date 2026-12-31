@@ -11,17 +11,19 @@ Covers:
 - MetricsCollector (record, summary, reset)
 - REST API health endpoint
 """
+
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
 
-from rag_system.mcp_server.models import Tool, AgentRegistration, Message, MessageResponse
-from rag_system.mcp_server.registry import AgentRegistry
 from rag_system.knowledge_base.loader import Document, DocumentLoader
-
+from rag_system.mcp_server.models import AgentRegistration, Message, MessageResponse, Tool
+from rag_system.mcp_server.registry import AgentRegistry
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _make_registration(agent_id: str = "agent1", name: str = "Agent 1") -> AgentRegistration:
     return AgentRegistration(
@@ -37,8 +39,8 @@ def _make_registration(agent_id: str = "agent1", name: str = "Agent 1") -> Agent
 # TestModels
 # ===========================================================================
 
-class TestModels:
 
+class TestModels:
     def test_tool_creation(self):
         tool = Tool(name="search", description="Search docs", parameters={"type": "object"})
         assert tool.name == "search"
@@ -86,8 +88,8 @@ class TestModels:
 # TestRegistry
 # ===========================================================================
 
-class TestRegistry:
 
+class TestRegistry:
     def setup_method(self):
         self.registry = AgentRegistry()
 
@@ -143,8 +145,8 @@ class TestRegistry:
 # TestDocumentLoader
 # ===========================================================================
 
-class TestDocumentLoader:
 
+class TestDocumentLoader:
     def test_document_creation(self):
         doc = Document(content="Test content", metadata={"id": "test1"})
         assert doc.content == "Test content"
@@ -221,12 +223,14 @@ class TestDocumentLoader:
 # TestMCPServer
 # ===========================================================================
 
-class TestMCPServer:
 
+class TestMCPServer:
     @pytest.fixture
     def client(self):
-        from rag_system.mcp_server.server import app
         from fastapi.testclient import TestClient
+
+        from rag_system.mcp_server.server import app
+
         return TestClient(app)
 
     def test_health(self, client):
@@ -241,7 +245,9 @@ class TestMCPServer:
             "agent_id": "test_specialist",
             "name": "Test Specialist",
             "description": "Test description",
-            "tools": [{"name": "document_retriever", "description": "retrieve docs", "parameters": {}}],
+            "tools": [
+                {"name": "document_retriever", "description": "retrieve docs", "parameters": {}}
+            ],
             "endpoint": "http://localhost:9999",
         }
         response = client.post("/register", json=payload)
@@ -289,7 +295,9 @@ class TestMCPServer:
             "agent_id": "tools_test_agent",
             "name": "Tools Test Agent",
             "description": "Test",
-            "tools": [{"name": "document_retriever", "description": "retrieve docs", "parameters": {}}],
+            "tools": [
+                {"name": "document_retriever", "description": "retrieve docs", "parameters": {}}
+            ],
             "endpoint": "http://localhost:9998",
         }
         client.post("/register", json=payload)
@@ -304,6 +312,7 @@ class TestMCPServer:
 # ===========================================================================
 # TestManagerAgent
 # ===========================================================================
+
 
 class TestManagerAgent:
     """Unit tests for ManagerAgent logic (no network calls)."""
@@ -388,8 +397,8 @@ class TestManagerAgent:
 # TestMetrics
 # ===========================================================================
 
-class TestMetrics:
 
+class TestMetrics:
     def test_metrics_collector(self):
         from rag_system.utils.metrics import MetricsCollector, QueryMetric
 
@@ -414,22 +423,23 @@ class TestMetrics:
 
     def test_empty_metrics(self):
         from rag_system.utils.metrics import MetricsCollector
+
         collector = MetricsCollector()
         summary = collector.get_summary()
         assert summary["total_queries"] == 0
 
     def test_metrics_reset(self):
         from rag_system.utils.metrics import MetricsCollector, QueryMetric
+
         collector = MetricsCollector()
-        collector.record_query(
-            QueryMetric("q", "s", 0.1, 0.1, 0.2, 3, True)
-        )
+        collector.record_query(QueryMetric("q", "s", 0.1, 0.1, 0.2, 3, True))
         assert collector.get_summary()["total_queries"] == 1
         collector.reset()
         assert collector.get_summary()["total_queries"] == 0
 
     def test_failed_metrics_tracked(self):
         from rag_system.utils.metrics import MetricsCollector, QueryMetric
+
         collector = MetricsCollector()
         collector.record_query(QueryMetric("q1", "s", 0.1, 0.1, 0.2, 0, success=False))
         collector.record_query(QueryMetric("q2", "s", 0.1, 0.2, 0.3, 5, success=True))
@@ -443,12 +453,14 @@ class TestMetrics:
 # TestRestAPI
 # ===========================================================================
 
-class TestRestAPI:
 
+class TestRestAPI:
     @pytest.fixture
     async def api_client(self):
         import httpx
+
         from rag_system.api.app import app
+
         with patch.dict("os.environ", {"GEMINI_API_KEY": "fake-key"}):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app),

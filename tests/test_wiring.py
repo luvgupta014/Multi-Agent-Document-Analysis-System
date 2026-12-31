@@ -8,6 +8,7 @@ End-to-end integration and wiring tests covering:
 - Public arXiv PDFs under data/ load cleanly via DocumentLoader
 - register_with_mcp retry handling
 """
+
 from __future__ import annotations
 
 import io
@@ -25,7 +26,6 @@ from rag_system.mcp_server.client import register_with_mcp
 
 
 class TestSpecialistHybridAndIngest:
-
     def _make_mock_vs(self):
         docs = [
             {
@@ -82,7 +82,10 @@ class TestSpecialistHybridAndIngest:
                 "/ingest",
                 json={
                     "documents": [
-                        {"content": "Wind turbines capture wind.", "metadata": {"filename": "wind.txt", "chunk_index": 0}}
+                        {
+                            "content": "Wind turbines capture wind.",
+                            "metadata": {"filename": "wind.txt", "chunk_index": 0},
+                        }
                     ]
                 },
             )
@@ -120,7 +123,6 @@ class TestSpecialistHybridAndIngest:
 
 
 class TestManagerFactoryAndSQLFlow:
-
     def test_manager_uses_create_llm_when_no_llm_or_key_passed(self):
         mock_llm = MagicMock(spec=BaseLLM)
         mock_llm.config = LLMConfig(provider="ollama", model_name="llama3.2")
@@ -133,7 +135,9 @@ class TestManagerFactoryAndSQLFlow:
         mock_llm = MagicMock(spec=BaseLLM)
         mock_llm.generate.return_value = "```sql\nSELECT name, auc_roc FROM models;\n```"
         mgr = ManagerAgent(mcp_url="http://localhost:9999", llm=mock_llm)
-        sql = mgr._generate_sql("Show model AUC scores", schema="Schema:\n  models(name TEXT, auc_roc REAL)")
+        sql = mgr._generate_sql(
+            "Show model AUC scores", schema="Schema:\n  models(name TEXT, auc_roc REAL)"
+        )
         assert sql == "SELECT name, auc_roc FROM models"
 
     async def test_answer_question_translates_nl_to_sql_for_sql_specialist(self):
@@ -173,7 +177,6 @@ class TestManagerFactoryAndSQLFlow:
 
 
 class TestLiveUploadWithoutSpecialistAttr:
-
     async def test_upload_works_with_real_manager_falling_back_to_vector_store(self):
         from rag_system.api import app as app_module
 
@@ -186,7 +189,9 @@ class TestLiveUploadWithoutSpecialistAttr:
 
         with (
             patch.object(app_module, "_manager", real_mgr),
-            patch("rag_system.knowledge_base.base_store.create_vector_store", return_value=mock_store),
+            patch(
+                "rag_system.knowledge_base.base_store.create_vector_store", return_value=mock_store
+            ),
         ):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app_module.app),
@@ -194,7 +199,13 @@ class TestLiveUploadWithoutSpecialistAttr:
             ) as client:
                 resp = await client.post(
                     "/upload",
-                    files={"file": ("note.txt", io.BytesIO(b"Renewable solar wind power."), "text/plain")},
+                    files={
+                        "file": (
+                            "note.txt",
+                            io.BytesIO(b"Renewable solar wind power."),
+                            "text/plain",
+                        )
+                    },
                 )
 
         assert resp.status_code == 200
@@ -203,7 +214,6 @@ class TestLiveUploadWithoutSpecialistAttr:
 
 
 class TestDataCorpusAndMCPClient:
-
     def test_arxiv_pdfs_exist_and_load(self):
         data_dir = Path(__file__).parent.parent / "data"
         pdfs = list(data_dir.glob("*.pdf"))
@@ -214,13 +224,17 @@ class TestDataCorpusAndMCPClient:
     async def test_register_with_mcp_retries_and_fails_cleanly(self):
         agent = MagicMock()
         agent.agent_id = "test_agent"
-        agent.get_registration.return_value = MagicMock(model_dump=lambda: {"agent_id": "test_agent"})
+        agent.get_registration.return_value = MagicMock(
+            model_dump=lambda: {"agent_id": "test_agent"}
+        )
 
         with patch("rag_system.mcp_server.client.httpx.AsyncClient") as mock_cls:
             mock_client = AsyncMock()
             mock_client.post.side_effect = httpx.ConnectError("refused")
             mock_cls.return_value.__aenter__.return_value = mock_client
-            ok = await register_with_mcp(agent, "http://localhost:8000", max_retries=2, retry_delay=0.01)
+            ok = await register_with_mcp(
+                agent, "http://localhost:8000", max_retries=2, retry_delay=0.01
+            )
 
         assert ok is False
         assert mock_client.post.call_count == 2

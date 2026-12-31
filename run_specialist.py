@@ -1,7 +1,7 @@
-from contextlib import asynccontextmanager
 import asyncio
 import os
 import sys
+from contextlib import asynccontextmanager
 
 import uvicorn
 from dotenv import load_dotenv
@@ -25,7 +25,9 @@ SPECIALIST_CONFIG = {
         "description",
         "Expert in climate change, environmental science, renewable energy, data pipelines, and ML model performance",
     ),
-    "collection_name": os.getenv("SPECIALIST_COLLECTION", _spec_cfg.get("collection_name", "climate_docs")),
+    "collection_name": os.getenv(
+        "SPECIALIST_COLLECTION", _spec_cfg.get("collection_name", "climate_docs")
+    ),
     "port": int(os.getenv("PORT", os.getenv("SPECIALIST_PORT", str(_spec_cfg.get("port", 8001))))),
     "persist_dir": os.getenv("KB_PERSIST_DIR", _kb_cfg.get("persist_dir", "./chroma_db")),
 }

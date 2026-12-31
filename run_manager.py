@@ -1,5 +1,6 @@
 import asyncio
 import os
+
 from dotenv import load_dotenv
 from loguru import logger
 
@@ -54,7 +55,10 @@ def main():
 
     try:
         provider = cfg.get("llm", {}).get("provider", "gemini").lower()
-        if provider == "gemini" and os.getenv("GEMINI_API_KEY", "").strip() == "your_gemini_api_key_here":
+        if (
+            provider == "gemini"
+            and os.getenv("GEMINI_API_KEY", "").strip() == "your_gemini_api_key_here"
+        ):
             raise LLMError("GEMINI_API_KEY still has placeholder value.")
         llm = create_llm(cfg)
     except LLMError as exc:

@@ -7,7 +7,9 @@ Usage:
 The Manager REST API will be available at http://localhost:8002
 Interactive docs at http://localhost:8002/docs
 """
+
 import os
+
 import uvicorn
 from dotenv import load_dotenv
 

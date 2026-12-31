@@ -1,13 +1,13 @@
 """
 Tests for Phase 6 — /chat SSE, API key auth, rate limiting.
 """
+
 import json
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 import httpx
-
+import pytest
 
 # ---------------------------------------------------------------------------
 # Shared answer fixture
@@ -19,7 +19,14 @@ _FAKE_RESULT = {
     "specialist_used": "document_retrieval",
     "total_time_ms": 50.0,
     "success": True,
-    "sources": [{"id": "s1", "content": "Solar text.", "metadata": {"filename": "solar.txt", "chunk_index": 0}, "similarity": 0.9}],
+    "sources": [
+        {
+            "id": "s1",
+            "content": "Solar text.",
+            "metadata": {"filename": "solar.txt", "chunk_index": 0},
+            "similarity": 0.9,
+        }
+    ],
 }
 
 
@@ -27,6 +34,7 @@ _FAKE_RESULT = {
 async def api_client():
     """AsyncClient against the app with no auth enabled."""
     from rag_system.api.app import app
+
     with patch.dict("os.environ", {"GEMINI_API_KEY": "fake-key", "API_KEY": ""}):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
@@ -41,22 +49,24 @@ async def api_client_with_auth():
     from rag_system.api import app as app_module
     from rag_system.api.app import app
 
-    with patch.dict("os.environ", {"GEMINI_API_KEY": "fake-key", "API_KEY": "secret123"}):
-        # Patch the module-level _API_KEY after env is set
-        with patch.object(app_module, "_API_KEY", "secret123"):
-            async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app),
-                base_url="http://test",
-            ) as ac:
-                yield ac
+    # Patch the module-level _API_KEY after the environment is set.
+    with (
+        patch.dict("os.environ", {"GEMINI_API_KEY": "fake-key", "API_KEY": "secret123"}),
+        patch.object(app_module, "_API_KEY", "secret123"),
+    ):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as ac:
+            yield ac
 
 
 # ===========================================================================
 # TestSSEChat
 # ===========================================================================
 
-class TestSSEChat:
 
+class TestSSEChat:
     async def test_chat_streams_tokens(self, api_client):
         """/chat should return a 200 StreamingResponse with SSE events."""
         from rag_system.api import app as app_module
@@ -72,9 +82,7 @@ class TestSSEChat:
 
         # Collect SSE lines
         events = [
-            line[5:].strip()
-            for line in response.text.splitlines()
-            if line.startswith("data:")
+            line[5:].strip() for line in response.text.splitlines() if line.startswith("data:")
         ]
         assert len(events) >= 2  # at least some tokens + done
 
@@ -89,6 +97,7 @@ class TestSSEChat:
 
     async def test_chat_no_manager(self, api_client):
         from rag_system.api import app as app_module
+
         with patch.object(app_module, "_manager", None):
             response = await api_client.get("/chat", params={"q": "hello"})
         assert response.status_code == 503
@@ -104,14 +113,10 @@ class TestSSEChat:
             response = await api_client.get("/chat", params={"q": "solar"})
 
         events = [
-            line[5:].strip()
-            for line in response.text.splitlines()
-            if line.startswith("data:")
+            line[5:].strip() for line in response.text.splitlines() if line.startswith("data:")
         ]
         tokens = "".join(
-            json.loads(e).get("token", "")
-            for e in events
-            if not json.loads(e).get("done")
+            json.loads(e).get("token", "") for e in events if not json.loads(e).get("done")
         )
         assert "Solar energy" in tokens or "solar" in tokens.lower()
 
@@ -120,8 +125,8 @@ class TestSSEChat:
 # TestAPIKeyAuth
 # ===========================================================================
 
-class TestAPIKeyAuth:
 
+class TestAPIKeyAuth:
     async def test_no_auth_required_when_key_blank(self, api_client):
         """/health should be accessible without X-API-Key when API_KEY is blank."""
         response = await api_client.get("/health")
@@ -130,17 +135,17 @@ class TestAPIKeyAuth:
     async def test_query_blocked_without_key(self, api_client_with_auth):
         """POST /query without header returns 401."""
         from rag_system.api import app as app_module
+
         mock_manager = AsyncMock()
         mock_manager.answer_question = AsyncMock(return_value=_FAKE_RESULT)
         with patch.object(app_module, "_manager", mock_manager):
-            response = await api_client_with_auth.post(
-                "/query", json={"question": "hello"}
-            )
+            response = await api_client_with_auth.post("/query", json={"question": "hello"})
         assert response.status_code == 401
 
     async def test_query_accepted_with_correct_key(self, api_client_with_auth):
         """POST /query with correct X-API-Key returns 200."""
         from rag_system.api import app as app_module
+
         mock_manager = AsyncMock()
         mock_manager.answer_question = AsyncMock(return_value=_FAKE_RESULT)
         with patch.object(app_module, "_manager", mock_manager):
@@ -153,6 +158,7 @@ class TestAPIKeyAuth:
 
     async def test_chat_blocked_without_key(self, api_client_with_auth):
         from rag_system.api import app as app_module
+
         mock_manager = AsyncMock()
         mock_manager.answer_question = AsyncMock(return_value=_FAKE_RESULT)
         with patch.object(app_module, "_manager", mock_manager):
@@ -161,6 +167,7 @@ class TestAPIKeyAuth:
 
     async def test_chat_accepted_with_correct_key(self, api_client_with_auth):
         from rag_system.api import app as app_module
+
         mock_manager = AsyncMock()
         mock_manager.answer_question = AsyncMock(return_value=_FAKE_RESULT)
         with patch.object(app_module, "_manager", mock_manager):
@@ -173,6 +180,7 @@ class TestAPIKeyAuth:
 
     async def test_wrong_key_returns_401(self, api_client_with_auth):
         from rag_system.api import app as app_module
+
         with patch.object(app_module, "_manager", AsyncMock()):
             response = await api_client_with_auth.get(
                 "/chat",
@@ -186,12 +194,13 @@ class TestAPIKeyAuth:
 # TestRateLimiting
 # ===========================================================================
 
-class TestRateLimiting:
 
+class TestRateLimiting:
     async def test_rate_limit_triggers_at_threshold(self, api_client):
         """_check_rate_limit raises 429 when bucket is full."""
-        from rag_system.api.app import _check_rate_limit, _rate_buckets, _RATE_LIMIT
         from fastapi import HTTPException
+
+        from rag_system.api.app import _RATE_LIMIT, _check_rate_limit, _rate_buckets
 
         # Build a mock request with a fake IP
         mock_request = MagicMock()
@@ -223,8 +232,8 @@ class TestRateLimiting:
 # TestSSEHelpers
 # ===========================================================================
 
-class TestSSEHelpers:
 
+class TestSSEHelpers:
     async def test_sse_stream_yields_done_event(self):
         """_sse_stream should always end with a done=True event."""
         from rag_system.api.app import _sse_stream

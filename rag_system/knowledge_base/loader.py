@@ -4,14 +4,14 @@ Document loading and chunking.
 Supports .txt, .pdf, and .docx files. Chunking uses sentence-aware splitting
 with configurable overlap so context is preserved across chunk boundaries.
 """
-from typing import List, Dict, Optional
+
 from pathlib import Path
+
 from loguru import logger
 
 
 class Document:
-
-    def __init__(self, content: str, metadata: Optional[Dict] = None):
+    def __init__(self, content: str, metadata: dict | None = None):
         self.content = content.strip()
         self.metadata = metadata or {}
         self.doc_id = self.metadata.get("id", str(hash(content)))
@@ -25,11 +25,8 @@ class Document:
 
 
 class DocumentLoader:
-
     @staticmethod
-    def recursive_chunk_text(
-        text: str, chunk_size: int = 500, overlap: int = 50
-    ) -> List[str]:
+    def recursive_chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]:
         """
         Recursive character-level chunking.
 
@@ -40,7 +37,7 @@ class DocumentLoader:
         """
         separators = ["\n\n", "\n", ". ", " ", ""]
 
-        def _split(txt: str, seps: List[str]) -> List[str]:
+        def _split(txt: str, seps: list[str]) -> list[str]:
             if not txt.strip():
                 return []
             if len(txt) <= chunk_size or not seps:
@@ -48,8 +45,8 @@ class DocumentLoader:
 
             sep = seps[0]
             parts = txt.split(sep) if sep else list(txt)
-            chunks: List[str] = []
-            current: List[str] = []
+            chunks: list[str] = []
+            current: list[str] = []
             current_len = 0
 
             for part in parts:
@@ -59,7 +56,7 @@ class DocumentLoader:
                     # recursively refine if still too big
                     chunks.extend(_split(chunk_text, seps[1:]))
                     # carry overlap
-                    overlap_parts: List[str] = []
+                    overlap_parts: list[str] = []
                     ol = 0
                     for p in reversed(current):
                         if ol + len(p) > overlap:
@@ -77,7 +74,7 @@ class DocumentLoader:
 
         raw = _split(text, separators)
         # deduplicate consecutive identical chunks (can arise from overlap)
-        seen: List[str] = []
+        seen: list[str] = []
         for c in raw:
             c = c.strip()
             if c and (not seen or c != seen[-1]):
@@ -85,7 +82,7 @@ class DocumentLoader:
         return seen
 
     @staticmethod
-    def chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> List[str]:
+    def chunk_text(text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]:
         """
         Split text into overlapping chunks on sentence boundaries.
 
@@ -94,8 +91,8 @@ class DocumentLoader:
         """
         # split on sentence boundaries, preserve paragraph markers for context
         sentences = text.replace("\n\n", " [PARA] ").split(". ")
-        chunks: List[str] = []
-        current_chunk: List[str] = []
+        chunks: list[str] = []
+        current_chunk: list[str] = []
         current_size = 0
 
         for sentence in sentences:
@@ -126,7 +123,7 @@ class DocumentLoader:
     @staticmethod
     def load_text_file(
         filepath: str, chunk_size: int = 500, strategy: str = "sentence_aware"
-    ) -> List[Document]:
+    ) -> list[Document]:
         """Load and chunk a plain-text (.txt) document."""
         path = Path(filepath)
 
@@ -162,11 +159,11 @@ class DocumentLoader:
     @staticmethod
     def load_pdf_file(
         filepath: str, chunk_size: int = 500, strategy: str = "sentence_aware"
-    ) -> List[Document]:
+    ) -> list[Document]:
         """
         Load and chunk a PDF document.
 
-        Requires ``pypdf`` (included in requirements.txt).
+        Requires ``pypdf`` (a core dependency in pyproject.toml).
         Text is extracted page-by-page and then chunked the same way as .txt files.
         """
         try:
@@ -217,7 +214,7 @@ class DocumentLoader:
     @staticmethod
     def load_docx_file(
         filepath: str, chunk_size: int = 500, strategy: str = "sentence_aware"
-    ) -> List[Document]:
+    ) -> list[Document]:
         """
         Load and chunk a Word (.docx) document.
 
@@ -273,7 +270,7 @@ class DocumentLoader:
         pattern: str = "*",
         chunk_size: int = 500,
         strategy: str = "sentence_aware",
-    ) -> List[Document]:
+    ) -> list[Document]:
         """
         Load all supported documents (.txt, .pdf, .docx) from a directory.
 
@@ -286,7 +283,7 @@ class DocumentLoader:
             logger.error(f"Directory not found: {dirpath}")
             return []
 
-        all_docs: List[Document] = []
+        all_docs: list[Document] = []
 
         for filepath in sorted(path.iterdir()):
             if not filepath.is_file():

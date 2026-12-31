@@ -30,8 +30,10 @@ data/*.db
 logs/
 *.log
 
-# Testing / coverage
+# Testing / coverage / tool caches
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 htmlcov/
 .coverage
 .coverage.*

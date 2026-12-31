@@ -6,23 +6,23 @@ Covers:
 - DocumentLoader.recursive_chunk_text
 - HybridRetriever (dense-only path, no real model needed via mocks)
 """
-import sys
+
 import os
+import sys
 from unittest.mock import MagicMock, patch
 
 # Make sure project root is on sys.path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from rag_system.knowledge_base.retriever import reciprocal_rank_fusion, HybridRetriever
 from rag_system.knowledge_base.loader import DocumentLoader
-
+from rag_system.knowledge_base.retriever import HybridRetriever, reciprocal_rank_fusion
 
 # ---------------------------------------------------------------------------
 # reciprocal_rank_fusion
 # ---------------------------------------------------------------------------
 
-class TestRRF:
 
+class TestRRF:
     def test_single_list(self):
         result = reciprocal_rank_fusion([["a", "b", "c"]])
         ids = [r[0] for r in result]
@@ -68,8 +68,8 @@ class TestRRF:
 # recursive_chunk_text
 # ---------------------------------------------------------------------------
 
-class TestRecursiveChunking:
 
+class TestRecursiveChunking:
     def test_short_text_not_split(self):
         text = "Hello world."
         chunks = DocumentLoader.recursive_chunk_text(text, chunk_size=500)
@@ -117,13 +117,32 @@ class TestRecursiveChunking:
 # HybridRetriever (mock vector store — no real ChromaDB/model needed)
 # ---------------------------------------------------------------------------
 
+
 def _make_mock_vs(docs=None):
     """Create a minimal mock VectorStore for testing."""
     if docs is None:
         docs = [
-            {"id": "doc_0", "content": "climate change global warming", "metadata": {}, "similarity": 0.9, "distance": 0.1},
-            {"id": "doc_1", "content": "renewable energy solar wind", "metadata": {}, "similarity": 0.7, "distance": 0.3},
-            {"id": "doc_2", "content": "machine learning model accuracy", "metadata": {}, "similarity": 0.5, "distance": 0.5},
+            {
+                "id": "doc_0",
+                "content": "climate change global warming",
+                "metadata": {},
+                "similarity": 0.9,
+                "distance": 0.1,
+            },
+            {
+                "id": "doc_1",
+                "content": "renewable energy solar wind",
+                "metadata": {},
+                "similarity": 0.7,
+                "distance": 0.3,
+            },
+            {
+                "id": "doc_2",
+                "content": "machine learning model accuracy",
+                "metadata": {},
+                "similarity": 0.5,
+                "distance": 0.5,
+            },
         ]
     vs = MagicMock()
     vs.search.return_value = docs
@@ -136,7 +155,6 @@ def _make_mock_vs(docs=None):
 
 
 class TestHybridRetriever:
-
     def test_dense_only_passthrough(self):
         """With hybrid=False, results come straight from vector store."""
         vs = _make_mock_vs()

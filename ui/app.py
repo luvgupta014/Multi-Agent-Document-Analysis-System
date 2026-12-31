@@ -12,9 +12,9 @@ Environment variables (optional):
     API_BASE_URL   Manager API base URL   (default: http://localhost:8002)
     API_KEY        X-API-Key header value (default: empty / auth disabled)
 """
+
 import json
 import os
-from typing import Optional
 
 import requests
 import streamlit as st
@@ -58,9 +58,7 @@ with st.sidebar:
 
     st.divider()
     st.header("📄 Upload Document")
-    uploaded_file = st.file_uploader(
-        "Upload .txt, .pdf, or .docx", type=["txt", "pdf", "docx"]
-    )
+    uploaded_file = st.file_uploader("Upload .txt, .pdf, or .docx", type=["txt", "pdf", "docx"])
     if uploaded_file and st.button("Index document"):
         with st.spinner("Indexing…"):
             headers_upload = {}
@@ -90,10 +88,7 @@ with st.sidebar:
         st.rerun()
 
     st.divider()
-    st.markdown(
-        f"**API:** `{base_url}`\n\n"
-        "**Agents:** Document · SQL · Web · Direct"
-    )
+    st.markdown(f"**API:** `{base_url}`\n\n**Agents:** Document · SQL · Web · Direct")
 
 # ---------------------------------------------------------------------------
 # Chat history
@@ -133,7 +128,7 @@ if prompt := st.chat_input("Ask a question…"):
         full_text = ""
         sources: list = []
         specialist_used: str = "N/A"
-        error_msg: Optional[str] = None
+        error_msg: str | None = None
 
         try:
             headers_stream = _headers()
@@ -178,10 +173,7 @@ if prompt := st.chat_input("Ask a question…"):
                     placeholder.markdown(full_text)
 
         except requests.ConnectionError:
-            error_msg = (
-                f"❌ Cannot connect to `{base_url}`. "
-                "Make sure the API server is running."
-            )
+            error_msg = f"❌ Cannot connect to `{base_url}`. Make sure the API server is running."
         except requests.Timeout:
             error_msg = "⏱️ Request timed out."
 
@@ -202,9 +194,11 @@ if prompt := st.chat_input("Ask a question…"):
             st.caption(f"🔀 Agent: **{specialist_used}**")
 
     # Save to history
-    st.session_state.messages.append({
-        "role": "assistant",
-        "content": full_text,
-        "sources": sources,
-        "specialist_used": specialist_used,
-    })
+    st.session_state.messages.append(
+        {
+            "role": "assistant",
+            "content": full_text,
+            "sources": sources,
+            "specialist_used": specialist_used,
+        }
+    )

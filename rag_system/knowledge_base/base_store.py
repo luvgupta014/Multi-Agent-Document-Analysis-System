@@ -4,10 +4,10 @@ BaseVectorStore — the common interface every vector store backend must impleme
 Currently only ChromaVectorStore is provided, but the abstraction makes it
 trivial to swap in Qdrant, Pinecone, Weaviate, etc. in a future phase.
 """
+
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import List, Dict, Optional
 
 from .loader import Document
 
@@ -16,7 +16,7 @@ class BaseVectorStore(ABC):
     """Abstract base for vector store backends."""
 
     @abstractmethod
-    def add_documents(self, documents: List[Document], batch_size: int = 100) -> None:
+    def add_documents(self, documents: list[Document], batch_size: int = 100) -> None:
         """Embed and store *documents*."""
 
     @abstractmethod
@@ -24,8 +24,8 @@ class BaseVectorStore(ABC):
         self,
         query: str,
         top_k: int = 5,
-        filter_metadata: Optional[Dict] = None,
-    ) -> List[Dict]:
+        filter_metadata: dict | None = None,
+    ) -> list[dict]:
         """
         Return up to *top_k* chunks most relevant to *query*.
 
@@ -42,7 +42,7 @@ class BaseVectorStore(ABC):
         """Return the number of stored documents."""
 
     @abstractmethod
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         """Return a dict of store statistics (name, count, etc.)."""
 
 
@@ -61,15 +61,15 @@ class ChromaVectorStore(BaseVectorStore):
         """
         self._store = vector_store
 
-    def add_documents(self, documents: List[Document], batch_size: int = 100) -> None:
+    def add_documents(self, documents: list[Document], batch_size: int = 100) -> None:
         self._store.add_documents(documents, batch_size=batch_size)
 
     def search(
         self,
         query: str,
         top_k: int = 5,
-        filter_metadata: Optional[Dict] = None,
-    ) -> List[Dict]:
+        filter_metadata: dict | None = None,
+    ) -> list[dict]:
         return self._store.search(query, top_k=top_k, filter_metadata=filter_metadata)
 
     def clear(self) -> None:
@@ -78,7 +78,7 @@ class ChromaVectorStore(BaseVectorStore):
     def count(self) -> int:
         return self._store.collection.count()
 
-    def get_stats(self) -> Dict:
+    def get_stats(self) -> dict:
         return self._store.get_stats()
 
     # Expose the underlying collection for tools that need raw ChromaDB access
@@ -88,7 +88,7 @@ class ChromaVectorStore(BaseVectorStore):
         return self._store.collection
 
 
-def create_vector_store(cfg: dict) -> "ChromaVectorStore":
+def create_vector_store(cfg: dict) -> ChromaVectorStore:
     """
     Build a ChromaVectorStore from the application config dict.
 
