@@ -1,13 +1,11 @@
 import asyncio
-import os
 
-from dotenv import load_dotenv
 from loguru import logger
 
 from rag_system.agents.manager import ManagerAgent
 from rag_system.llm.base import LLMError
 from rag_system.llm.factory import create_llm
-from rag_system.utils.config import load_config
+from rag_system.settings import get_settings, secret_value
 
 
 async def interactive_mode(manager: ManagerAgent):
@@ -50,27 +48,20 @@ async def interactive_mode(manager: ManagerAgent):
 
 
 def main():
-    load_dotenv()
-    cfg = load_config()
+    settings = get_settings()
 
     try:
-        provider = cfg.get("llm", {}).get("provider", "gemini").lower()
-        if (
-            provider == "gemini"
-            and os.getenv("GEMINI_API_KEY", "").strip() == "your_gemini_api_key_here"
-        ):
+        gemini_key = secret_value(settings.llm.gemini_api_key) or ""
+        if settings.llm.provider == "gemini" and gemini_key.strip() == "your_gemini_api_key_here":
             raise LLMError("GEMINI_API_KEY still has placeholder value.")
-        llm = create_llm(cfg)
+        llm = create_llm(settings)
     except LLMError as exc:
         print(f"LLM configuration error: {exc}")
-        print("Check .env (e.g. GEMINI_API_KEY / OPENAI_API_KEY) and llm.provider in config.yaml.")
+        print("Check .env (GEMINI_API_KEY / OPENAI_API_KEY) and RAG__LLM__PROVIDER.")
+        print("Run `uv run rag config show` to see the settings in use.")
         return
 
-    mcp_host = os.getenv("MCP_SERVER_HOST", "localhost")
-    if mcp_host == "0.0.0.0":
-        mcp_host = "localhost"
-    mcp_port = os.getenv("MCP_SERVER_PORT", "8000")
-    mcp_url = os.getenv("MCP_SERVER_URL", f"http://{mcp_host}:{mcp_port}")
+    mcp_url = settings.legacy.bus_client_url()
 
     manager = ManagerAgent(
         agent_id="manager",

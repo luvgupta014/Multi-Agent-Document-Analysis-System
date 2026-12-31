@@ -1,17 +1,19 @@
 """
 Optional Langfuse observability integration.
 
-Initialises a Langfuse client only when LANGFUSE_PUBLIC_KEY and
-LANGFUSE_SECRET_KEY are both present and the `langfuse` package is installed.
+Initialises a Langfuse client only when both Langfuse keys are set (settings
+observability.langfuse_public_key and langfuse_secret_key, read from LANGFUSE_PUBLIC_KEY
+and LANGFUSE_SECRET_KEY) and the `langfuse` package is installed.
 Otherwise all tracing calls degrade cleanly to lightweight no-ops.
 """
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 from loguru import logger
+
+from rag_system.settings import get_settings, secret_value
 
 
 class _NoOpSpan:
@@ -98,7 +100,7 @@ class Tracer:
     """
     Facade over Langfuse with automatic no-op fallback.
 
-    Reads credentials from environment variables:
+    Credentials not passed in come from the observability settings:
       LANGFUSE_PUBLIC_KEY
       LANGFUSE_SECRET_KEY
       LANGFUSE_HOST (optional, defaults to https://cloud.langfuse.com)
@@ -114,9 +116,10 @@ class Tracer:
         self._client = None
         self.enabled = False
 
-        pub = public_key if public_key is not None else os.getenv("LANGFUSE_PUBLIC_KEY", "")
-        sec = secret_key if secret_key is not None else os.getenv("LANGFUSE_SECRET_KEY", "")
-        lf_host = host or os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com")
+        obs = get_settings().observability
+        pub = public_key if public_key is not None else secret_value(obs.langfuse_public_key)
+        sec = secret_key if secret_key is not None else secret_value(obs.langfuse_secret_key)
+        lf_host = host or obs.langfuse_host
 
         if not enabled or not pub or not sec:
             logger.debug("Langfuse tracing disabled (missing credentials or disabled in config)")
@@ -166,5 +169,5 @@ class Tracer:
 
 
 def get_tracer(enabled: bool = True) -> Tracer:
-    """Create a Tracer using environment variables."""
+    """Create a Tracer using the observability settings."""
     return Tracer(enabled=enabled)

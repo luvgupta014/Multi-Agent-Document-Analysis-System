@@ -10,7 +10,7 @@ Routing actions:
   web_search         — use the web search specialist
   direct             — answer without retrieval
 
-Conversation memory keeps the last N turns in context (config: agents.memory_turns).
+Conversation memory keeps the last N turns in context (settings: legacy.memory_turns).
 LLM calls are wrapped with retry inside each backend (Phase 3).
 """
 
@@ -28,7 +28,7 @@ from rag_system.agents.memory import ConversationMemory
 from rag_system.llm.base import BaseLLM
 from rag_system.llm.factory import create_llm
 from rag_system.mcp_server.models import Message
-from rag_system.utils.config import load_config
+from rag_system.settings import Settings, get_settings
 from rag_system.utils.metrics import MetricsCollector, QueryMetric
 from rag_system.utils.security import filter_retrieved_chunks
 from rag_system.utils.tracing import Tracer, get_tracer
@@ -66,43 +66,34 @@ class ManagerAgent:
         prompt_injection_filter: bool | None = None,
         injection_filter_mode: str | None = None,
         tracer: Tracer | None = None,
+        settings: Settings | None = None,
     ):
-        cfg = load_config()
-        retrieval_cfg = cfg.get("retrieval", {})
-        security_cfg = cfg.get("security", {})
-        tracing_cfg = cfg.get("tracing", {})
-        agents_cfg = cfg.get("agents", {})
+        s = settings or get_settings()
 
-        turns = (
-            int(memory_turns)
-            if memory_turns is not None
-            else int(agents_cfg.get("memory_turns", 5))
-        )
+        turns = int(memory_turns) if memory_turns is not None else s.legacy.memory_turns
 
         self.agent_id = agent_id
         self.mcp_url = mcp_url
         self.metrics = MetricsCollector()
         self.memory = ConversationMemory(max_turns=turns)
-        self.default_top_k: int = int(retrieval_cfg.get("top_k", 5))
+        self.default_top_k: int = s.retrieval.top_k
         self.similarity_threshold: float = (
             float(similarity_threshold)
             if similarity_threshold is not None
-            else float(retrieval_cfg.get("similarity_threshold", 0.3))
+            else s.retrieval.similarity_threshold
         )
         self.prompt_injection_filter: bool = (
             bool(prompt_injection_filter)
             if prompt_injection_filter is not None
-            else bool(security_cfg.get("prompt_injection_filter", True))
+            else s.security.prompt_injection_filter
         )
         self.injection_filter_mode: str = (
             injection_filter_mode
             if injection_filter_mode is not None
-            else str(security_cfg.get("filter_mode", "drop"))
+            else s.security.injection_filter_mode
         )
         self.tracer: Tracer = (
-            tracer
-            if tracer is not None
-            else get_tracer(enabled=bool(tracing_cfg.get("enabled", True)))
+            tracer if tracer is not None else get_tracer(enabled=s.observability.tracing_enabled)
         )
 
         if llm is not None:
@@ -121,7 +112,7 @@ class ManagerAgent:
                 )
             )
         else:
-            self._llm = create_llm(cfg)
+            self._llm = create_llm(s)
 
         logger.info(f"Manager agent '{agent_id}' initialised with {self._llm}")
 

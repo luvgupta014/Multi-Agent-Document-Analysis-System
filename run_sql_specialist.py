@@ -6,36 +6,24 @@ Usage:
 """
 
 import asyncio
-import os
 from contextlib import asynccontextmanager
 
 import uvicorn
-from dotenv import load_dotenv
 
 from rag_system.agents.sql_specialist import SQLSpecialistAgent
 from rag_system.mcp_server.client import register_with_mcp
-from rag_system.utils.config import load_config
+from rag_system.settings import get_settings
 from rag_system.utils.logging_config import setup_logging
-
-load_dotenv()
 
 
 def main():
     setup_logging("sql_specialist")
-    cfg = load_config()
-    agents_cfg = cfg.get("agents", {})
+    legacy = get_settings().legacy
 
-    db_path = os.getenv("SQL_DB_PATH", str(agents_cfg.get("sql_db_path", "data/sample.db")))
-    port = int(
-        os.getenv("PORT", os.getenv("SQL_SPECIALIST_PORT", str(agents_cfg.get("sql_port", 8003))))
-    )
-
-    mcp_host = os.getenv("MCP_SERVER_HOST", "localhost")
-    if mcp_host == "0.0.0.0":
-        mcp_host = "localhost"
-    mcp_port = os.getenv("MCP_SERVER_PORT", str(cfg.get("mcp_server", {}).get("port", 8000)))
-    mcp_url = os.getenv("MCP_SERVER_URL", f"http://{mcp_host}:{mcp_port}")
-    endpoint_host = os.getenv("SQL_SPECIALIST_HOST", "localhost")
+    db_path = str(legacy.sql_db_path)
+    port = legacy.port or legacy.sql_port
+    mcp_url = legacy.bus_client_url()
+    endpoint_host = legacy.sql_host
 
     agent = SQLSpecialistAgent(db_path=db_path, port=port)
 

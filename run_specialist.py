@@ -4,42 +4,29 @@ import sys
 from contextlib import asynccontextmanager
 
 import uvicorn
-from dotenv import load_dotenv
 from loguru import logger
 
 from rag_system.agents.specialist import SpecialistAgent
 from rag_system.mcp_server.client import register_with_mcp
-from rag_system.utils.config import load_config
+from rag_system.settings import get_settings
 from rag_system.utils.logging_config import setup_logging
 
-load_dotenv()
-
-_cfg = load_config()
-_spec_cfg = _cfg.get("specialist", {})
-_kb_cfg = _cfg.get("knowledge_base", {})
+_settings = get_settings()
+_legacy = _settings.legacy
 
 SPECIALIST_CONFIG = {
-    "agent_id": os.getenv("SPECIALIST_ID", _spec_cfg.get("agent_id", "specialist_climate")),
-    "name": _spec_cfg.get("name", "Climate Document Specialist"),
-    "description": _spec_cfg.get(
-        "description",
-        "Expert in climate change, environmental science, renewable energy, data pipelines, and ML model performance",
-    ),
-    "collection_name": os.getenv(
-        "SPECIALIST_COLLECTION", _spec_cfg.get("collection_name", "climate_docs")
-    ),
-    "port": int(os.getenv("PORT", os.getenv("SPECIALIST_PORT", str(_spec_cfg.get("port", 8001))))),
-    "persist_dir": os.getenv("KB_PERSIST_DIR", _kb_cfg.get("persist_dir", "./chroma_db")),
+    "agent_id": _legacy.specialist_id,
+    "name": _legacy.specialist_name,
+    "description": _legacy.specialist_description,
+    "collection_name": _settings.storage.collection_name,
+    "port": _legacy.port or _legacy.specialist_port,
+    "persist_dir": str(_settings.storage.chroma_dir),
 }
 
-MCP_HOST = os.getenv("MCP_SERVER_HOST", "localhost")
-if MCP_HOST == "0.0.0.0":
-    MCP_HOST = "localhost"
-MCP_PORT = os.getenv("MCP_SERVER_PORT", str(_cfg.get("mcp_server", {}).get("port", 8000)))
-MCP_URL = os.getenv("MCP_SERVER_URL", f"http://{MCP_HOST}:{MCP_PORT}")
+MCP_URL = _legacy.bus_client_url()
 
 # hostname the MCP server should use to call back to this specialist
-SPECIALIST_HOST = os.getenv("SPECIALIST_HOST", "localhost")
+SPECIALIST_HOST = _legacy.specialist_host
 
 
 def main():

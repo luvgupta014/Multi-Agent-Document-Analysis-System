@@ -14,17 +14,13 @@ Output:
 """
 
 import argparse
-import os
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
 import yaml
-from dotenv import load_dotenv
 from loguru import logger
-
-load_dotenv()
 
 # ---------------------------------------------------------------------------
 # Project root on sys.path so rag_system imports work
@@ -34,16 +30,11 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from rag_system.knowledge_base.retriever import HybridRetriever
 from rag_system.knowledge_base.vector_store import VectorStore
+from rag_system.settings import get_settings, secret_value
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-
-def load_config() -> dict:
-    cfg_path = PROJECT_ROOT / "config.yaml"
-    with open(cfg_path) as f:
-        return yaml.safe_load(f)
 
 
 def load_golden_qa() -> list[dict]:
@@ -136,7 +127,7 @@ def run_ragas_eval(questions: list[dict], vector_store: VectorStore) -> dict:
         logger.warning(f"Ragas/langchain not installed, skipping: {e}")
         return {"skipped": True, "reason": str(e)}
 
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = secret_value(get_settings().llm.gemini_api_key)
     if not api_key or api_key == "your_gemini_api_key_here":
         return {"skipped": True, "reason": "GEMINI_API_KEY not set"}
 
@@ -279,16 +270,14 @@ def main():
     )
     parser.add_argument("--no-ragas", action="store_true", help="Skip Ragas LLM-judged evaluation")
     parser.add_argument(
-        "--collection", default=None, help="ChromaDB collection name (overrides config.yaml)"
+        "--collection", default=None, help="ChromaDB collection name (overrides the settings)"
     )
     args = parser.parse_args()
 
-    cfg = load_config()
-    kb_cfg = cfg.get("knowledge_base", {})
-    retrieval_cfg = cfg.get("retrieval", {})
-    collection = args.collection or cfg.get("specialist", {}).get("collection_name", "climate_docs")
-    persist_dir = kb_cfg.get("persist_dir", "./chroma_db")
-    embed_model = cfg.get("embedding", {}).get("model_name", "all-MiniLM-L6-v2")
+    settings = get_settings()
+    collection = args.collection or settings.storage.collection_name
+    persist_dir = str(settings.storage.chroma_dir)
+    embed_model = settings.embedding.model_name
 
     logger.info(f"Loading vector store: collection={collection}, persist_dir={persist_dir}")
 
@@ -305,9 +294,9 @@ def main():
     logger.info(f"Vector store ready: {doc_count} chunks indexed")
 
     # Build retriever (hybrid if enabled in config)
-    hybrid = retrieval_cfg.get("hybrid", False)
-    rerank = retrieval_cfg.get("rerank", False)
-    rrf_k = retrieval_cfg.get("rrf_k", 60)
+    hybrid = settings.retrieval.hybrid
+    rerank = settings.retrieval.rerank
+    rrf_k = settings.retrieval.rrf_k
     logger.info(f"Retriever: hybrid={hybrid}, rerank={rerank}, rrf_k={rrf_k}")
     retriever = HybridRetriever(vs, hybrid=hybrid, rerank=rerank, rrf_k=rrf_k)
 

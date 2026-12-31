@@ -2,7 +2,7 @@
 Hybrid retriever: BM25 (lexical) + dense vector search fused with
 Reciprocal Rank Fusion (RRF), with an optional cross-encoder re-ranker.
 
-All features are toggled via config.yaml:
+Callers pass the features from the retrieval settings (rag_system/settings/retrieval.py):
   retrieval.hybrid: true/false
   retrieval.rerank: true/false
   retrieval.rrf_k:  RRF constant (default 60)

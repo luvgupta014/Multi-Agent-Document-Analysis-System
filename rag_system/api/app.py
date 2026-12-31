@@ -8,19 +8,19 @@ and deployment behind a reverse proxy.
 Authentication
 --------------
 Protected endpoints require an ``X-API-Key`` header whose value matches
-the ``API_KEY`` environment variable (or ``config.yaml`` → ``api.key``).
-Leave ``API_KEY`` unset to disable auth (useful during local development).
+the ``security.api_key`` setting (``API_KEY`` or ``RAG__SECURITY__API_KEY``).
+Leave it unset to disable auth (useful during local development).
 
 Rate limiting
 -------------
 A simple in-memory token-bucket is applied per client IP:
-``api.rate_limit_per_minute`` requests per 60-second window (default 60).
+``api.rate_limit_per_minute`` requests per 60-second window (default 60, setting
+``RATE_LIMIT_PER_MINUTE`` or ``RAG__API__RATE_LIMIT_PER_MINUTE``).
 Returns HTTP 429 when exceeded.
 """
 
 import asyncio
 import json
-import os
 import shutil
 import tempfile
 import time
@@ -30,7 +30,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
@@ -40,22 +39,14 @@ from pydantic import BaseModel, Field
 from rag_system.agents.manager import ManagerAgent
 from rag_system.llm.base import LLMError
 from rag_system.llm.factory import create_llm
-from rag_system.utils.config import load_config
+from rag_system.settings import get_settings, secret_value
 from rag_system.utils.logging_config import setup_logging
-
-load_dotenv()
-
-# ---------------------------------------------------------------------------
-# Config helpers
-# ---------------------------------------------------------------------------
-
-_cfg = load_config()
 
 # ---------------------------------------------------------------------------
 # Auth
 # ---------------------------------------------------------------------------
 
-_API_KEY: str | None = os.getenv("API_KEY") or _cfg.get("api", {}).get("key")
+_API_KEY: str | None = secret_value(get_settings().security.api_key)
 
 
 def _check_api_key(request: Request) -> None:
@@ -74,9 +65,7 @@ def _check_api_key(request: Request) -> None:
 # Rate limiting (simple in-memory sliding window)
 # ---------------------------------------------------------------------------
 
-_RATE_LIMIT: int = int(
-    os.getenv("RATE_LIMIT_PER_MINUTE") or _cfg.get("api", {}).get("rate_limit_per_minute", 60)
-)
+_RATE_LIMIT: int = get_settings().api.rate_limit_per_minute
 _rate_buckets: dict = defaultdict(list)  # ip -> [timestamps]
 
 
@@ -139,26 +128,16 @@ _manager: ManagerAgent | None = None
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _manager
-    setup_logging(
-        service_name="manager_api",
-        log_dir=os.getenv("LOG_DIR", "logs"),
-        level=os.getenv("LOG_LEVEL", "INFO"),
-    )
+    settings = get_settings()
+    setup_logging(service_name="manager_api", settings=settings)
 
     try:
-        provider = _cfg.get("llm", {}).get("provider", "gemini").lower()
-        if (
-            provider == "gemini"
-            and os.getenv("GEMINI_API_KEY", "").strip() == "your_gemini_api_key_here"
-        ):
+        gemini_key = secret_value(settings.llm.gemini_api_key) or ""
+        if settings.llm.provider == "gemini" and gemini_key.strip() == "your_gemini_api_key_here":
             raise LLMError("GEMINI_API_KEY still has placeholder value.")
 
-        llm = create_llm(_cfg)
-        mcp_host = os.getenv("MCP_SERVER_HOST", "localhost")
-        if mcp_host == "0.0.0.0":
-            mcp_host = "localhost"
-        mcp_port = os.getenv("MCP_SERVER_PORT", "8000")
-        mcp_url = os.getenv("MCP_SERVER_URL", f"http://{mcp_host}:{mcp_port}")
+        llm = create_llm(settings)
+        mcp_url = settings.legacy.bus_client_url()
 
         _manager = ManagerAgent(
             agent_id="manager_api",
@@ -334,8 +313,8 @@ async def upload(request: Request, file: UploadFile = File(...)) -> UploadRespon
 
         from rag_system.knowledge_base.loader import DocumentLoader
 
-        chunk_size = int(_cfg.get("knowledge_base", {}).get("chunk_size", 500))
-        strategy = str(_cfg.get("chunking", {}).get("strategy", "recursive"))
+        chunk_size = get_settings().chunking.chunk_size
+        strategy = get_settings().chunking.strategy
 
         loaders = {
             ".txt": DocumentLoader.load_text_file,
@@ -380,7 +359,7 @@ async def upload(request: Request, file: UploadFile = File(...)) -> UploadRespon
             if not ingested_via_mcp:
                 from rag_system.knowledge_base.base_store import create_vector_store
 
-                create_vector_store(_cfg).add_documents(docs)
+                create_vector_store().add_documents(docs)
 
         logger.info(f"Uploaded '{file.filename}': {len(docs)} chunks indexed")
         return UploadResponse(

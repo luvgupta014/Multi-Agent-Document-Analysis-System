@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
+from rag_system.settings import Settings, get_settings
+
 from .loader import Document
 
 
@@ -88,24 +90,20 @@ class ChromaVectorStore(BaseVectorStore):
         return self._store.collection
 
 
-def create_vector_store(cfg: dict) -> ChromaVectorStore:
+def create_vector_store(settings: Settings | None = None) -> ChromaVectorStore:
     """
-    Build a ChromaVectorStore from the application config dict.
+    Build a ChromaVectorStore from the settings (default: get_settings()).
 
     Currently only Chroma is supported; the factory pattern means adding
     Qdrant/Pinecone later only requires a new branch here.
     """
     from .vector_store import VectorStore
 
-    kb = cfg.get("knowledge_base", {})
-    embed = cfg.get("embedding", {})
-    retrieval = cfg.get("retrieval", {})
-    specialist = cfg.get("specialist", {})
-
+    s = settings or get_settings()
     vs = VectorStore(
-        collection_name=specialist.get("collection_name", "climate_docs"),
-        persist_dir=kb.get("persist_dir", "./chroma_db"),
-        model_name=embed.get("model_name", "all-MiniLM-L6-v2"),
-        similarity_threshold=retrieval.get("similarity_threshold", 0.0),
+        collection_name=s.storage.collection_name,
+        persist_dir=str(s.storage.chroma_dir),
+        model_name=s.embedding.model_name,
+        similarity_threshold=s.retrieval.similarity_threshold,
     )
     return ChromaVectorStore(vs)

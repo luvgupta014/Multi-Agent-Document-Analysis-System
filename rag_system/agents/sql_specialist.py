@@ -12,7 +12,7 @@ The Manager routes questions about structured / tabular data here.
 
 Setup
 -----
-Point config.yaml → agents.sql_db_path at any SQLite file.
+Point the legacy.sql_db_path setting (SQL_DB_PATH) at any SQLite file.
 A sample DB is created automatically at data/sample.db if the path
 does not exist (useful for demos and tests).
 """

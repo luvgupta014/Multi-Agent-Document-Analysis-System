@@ -7,7 +7,7 @@ from rag_system.knowledge_base.loader import Document
 from rag_system.knowledge_base.retriever import HybridRetriever
 from rag_system.knowledge_base.vector_store import VectorStore
 from rag_system.mcp_server.models import AgentRegistration, Message, Tool
-from rag_system.utils.config import load_config
+from rag_system.settings import Settings, get_settings
 
 
 class IngestChunk(BaseModel):
@@ -35,10 +35,9 @@ class SpecialistAgent:
         hybrid: bool | None = None,
         rerank: bool | None = None,
         rrf_k: int | None = None,
+        settings: Settings | None = None,
     ):
-        cfg = load_config()
-        retrieval_cfg = cfg.get("retrieval", {})
-        embed_model = cfg.get("embedding", {}).get("model_name", "all-MiniLM-L6-v2")
+        s = settings or get_settings()
 
         self.agent_id = agent_id
         self.name = name
@@ -54,15 +53,13 @@ class SpecialistAgent:
             raw_vs = VectorStore(
                 collection_name=collection_name,
                 persist_dir=persist_dir,
-                model_name=embed_model,
+                model_name=s.embedding.model_name,
             )
             self.vector_store = ChromaVectorStore(raw_vs)
 
-        use_hybrid = bool(hybrid) if hybrid is not None else bool(retrieval_cfg.get("hybrid", True))
-        use_rerank = (
-            bool(rerank) if rerank is not None else bool(retrieval_cfg.get("rerank", False))
-        )
-        use_rrf_k = int(rrf_k) if rrf_k is not None else int(retrieval_cfg.get("rrf_k", 60))
+        use_hybrid = bool(hybrid) if hybrid is not None else s.retrieval.hybrid
+        use_rerank = bool(rerank) if rerank is not None else s.retrieval.rerank
+        use_rrf_k = int(rrf_k) if rrf_k is not None else s.retrieval.rrf_k
 
         self.retriever = retriever or HybridRetriever(
             self.vector_store,
