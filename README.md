@@ -11,10 +11,10 @@ A multi-agent RAG system built on FastAPI, ChromaDB, and a lightweight Model Con
 ```mermaid
 flowchart TB
     Client["User / Client"] --> UI["Streamlit UI - ui/app.py"]
-    Client --> API["Manager REST API (:8002) - /query, /chat SSE, /upload"]
+    Client --> API["Manager REST API (:8002) - /v1/query, /v1/chat SSE, /v1/upload"]
     UI --> API
 
-    API --> SecurityGate["X-API-Key Auth & Per-IP Rate Limiter"]
+    API --> SecurityGate["X-API-Key Auth & Rate Limiter (per key or IP)"]
     SecurityGate --> Manager["ManagerAgent - JSON Router & ConversationMemory"]
 
     Manager -->|"action: direct"| LLM["Swappable BaseLLM - Gemini, OpenAI, Ollama"]
@@ -34,37 +34,38 @@ flowchart TB
 
 ## Capabilities
 
-- **Structured Multi-Agent Routing:** `ManagerAgent` emits JSON routing decisions across four paths: `document_retrieval`, `sql_query`, `web_search`, and `direct`, with rolling multi-turn `ConversationMemory`.
+- **Structured Multi-Agent Routing:** `ManagerAgent` emits JSON routing decisions across four paths: `document_retrieval`, `sql_query`, `web_search`, and `direct`, with rolling multi-turn `ConversationMemory` kept per session (`session_id`), so concurrent users never share a conversation.
 - **Hybrid Retrieval + Re-ranking:** Combines dense cosine vector search (`all-MiniLM-L6-v2` in ChromaDB) and `BM25Okapi` via Reciprocal Rank Fusion (`rrf_k: 60`), plus an optional `ms-marco-MiniLM-L-6-v2` cross-encoder re-ranker.
 - **Swappable LLM Backends:** Unified `BaseLLM` interface with Google Gemini, OpenAI, and local Ollama implementations chosen in the settings, wrapped in `tenacity` retries.
 - **Specialists over MCP:** Document retriever (`SpecialistAgent`), read-only `SELECT` SQLite runner (`SQLSpecialistAgent`), and DuckDuckGo search (`WebSearchSpecialistAgent`) register dynamically with the MCP server.
-- **Multi-Format Ingestion:** Recursive and sentence-aware chunking for `.txt`, `.pdf` (`pypdf`), and `.docx` (`python-docx`) files, plus live indexing via `POST /upload`.
-- **Streaming & UI:** `GET /chat` Server-Sent Events endpoint paired with a Streamlit chat frontend (`ui/app.py`) showing streaming tokens, expandable source citations, agent routing, and document upload.
-- **Production Guardrails:** Minimum cosine similarity threshold (`Not found in documents` on low-relevance hits), regex-based prompt-injection filtering on retrieved chunks, optional `X-API-Key` auth, per-IP sliding-window rate limiting, and optional Langfuse tracing.
+- **Multi-Format Ingestion:** Recursive and sentence-aware chunking for `.txt`, `.pdf` (`pypdf`), and `.docx` (`python-docx`) files, plus live indexing via `POST /v1/upload` (10 MiB, extension and file-signature checks).
+- **Streaming & UI:** `GET /v1/chat` Server-Sent Events endpoint paired with a Streamlit chat frontend (`ui/app.py`) showing streaming tokens, expandable source citations, agent routing, and document upload. Each browser tab keeps its own conversation.
+- **Production Guardrails:** Minimum cosine similarity threshold (`Not found in documents` on low-relevance hits), regex-based prompt-injection filtering on retrieved chunks, optional `X-API-Key` auth (constant-time check), per-key or per-IP token-bucket rate limiting with bounded memory, request body and question length limits, CORS origins from settings, and optional Langfuse tracing.
+- **One error shape and request IDs:** every API error is `{"error": {"code", "message", "request_id"}}`, and the `X-Request-ID` of each response appears on every log line for that request.
+- **MCP tool servers (being built):** a web search server (`rag serve mcp web`) using Tavily or the keyless ddgs library, with a one-hour cache. See [docs/mcp-web.md](docs/mcp-web.md).
+- **Chat models with fallbacks (for the coming agent):** `rag_system.llm.chat` builds LangChain chat models for Gemini, Groq (or any OpenAI-compatible server), Ollama or a scripted fake, with a fallback chain, per-provider rate limits and token-cost tracking. `uv run rag llm ping` shows which model answered.
 
 ## Retrieval Evaluation
 
-Measured on the 30 questions in [eval/golden_qa.yaml](eval/golden_qa.yaml), on a clean index built from the five files in `docs/sample_documents/`. Both setups use the same recursive chunking (500 characters):
+Measured with `uv run rag eval retrieval --matrix eval/matrix.yaml` on 70 questions (55 answerable, 15 unanswerable) labeled by evidence quotes, over a fresh index of the five sample files and two research-paper PDFs (424 chunks, recursive chunking at 500 characters). Search times are from one run on a Windows laptop and are rough.
 
-| Metric | Dense only | Hybrid BM25 + dense (RRF) |
-|---|---:|---:|
-| Recall@1 | 0.367 | 0.367 |
-| Recall@3 | 0.600 | 0.600 |
-| Recall@5 | 0.767 | 0.733 |
-| Recall@10 | 1.000 | 0.933 |
-| MRR | 0.540 | 0.536 |
+| Setup | Recall@1 | Recall@3 | Recall@5 | Recall@10 | MRR | nDCG@10 | Median search time |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Dense only | 0.600 | 0.764 | 0.782 | 0.818 | 0.686 | 0.712 | 32 ms |
+| Hybrid (BM25 + dense, RRF k=60) | 0.636 | 0.818 | 0.855 | 0.891 | 0.731 | 0.763 | 22 ms |
+| Hybrid + cross-encoder reranker | 0.818 | 0.873 | 0.873 | 0.891 | 0.845 | 0.846 | 410 ms |
 
-On this small set, hybrid search shows no measured benefit over dense search yet. The Recall@5 gap is a single question.
+Earlier numbers in this README used chunk-ID labels, 17 of which pointed at the wrong chunk; they aren't comparable. Hybrid search is the default. CI fails a change that lowers Recall@5 or MRR by more than 0.02 (`eval/baseline.json`).
 
-An earlier version of this table compared dense search on sentence-aware chunks with hybrid search on recursive chunks. Two settings changed at once, so it overstated the gain from hybrid search. Task 5 of the rebuild replaces this evaluation with labels that survive chunking changes, a temporary index and a CI quality gate, and the table will be re-measured then.
+Run the evaluation:
 
-Run the offline evaluation harness:
-
-```bash
-uv run python eval/run_eval.py --no-ragas
+```powershell
+uv run rag eval retrieval                              # current settings
+uv run rag eval retrieval --matrix eval/matrix.yaml    # compare setups
+uv run rag eval retrieval --gate                       # what CI runs
 ```
 
-It searches your local `chroma_db/` index, so any documents you have uploaded change its numbers. It also overwrites `eval/results.md`.
+It builds a temporary index of `eval/corpus.yaml`, so uploaded documents never change the numbers. Results go to `eval/results/<timestamp>_<commit>/`; add `--no-save` for a quick check. See [eval/README.md](eval/README.md).
 
 The retrieval settings (`top_k`, `similarity_threshold`, `hybrid`, `rerank`, `rrf_k`) and the chunking settings are described in [Configuration](#configuration).
 
@@ -84,7 +85,7 @@ cp .env.example .env     # works in PowerShell too
 
 `uv sync` installs every dependency plus the dev tools (pytest, ruff, mypy, pre-commit). It takes PyTorch's CPU-only build on every platform. Prefix commands with `uv run` to use the environment without activating it.
 
-Set `GEMINI_API_KEY` in `.env`, then check what the app will use with `uv run rag config show` (secrets are masked). See [Configuration](#configuration) for everything else.
+Set `GEMINI_API_KEY` in `.env` (and optionally `GROQ_API_KEY` for the fallback model), then check what the app will use with `uv run rag config show` (secrets are masked). Check the keys with `uv run rag llm ping`. See [Configuration](#configuration) for everything else.
 
 ### 2. Index Sample Documents
 
@@ -128,19 +129,23 @@ The image installs the exact versions from `uv.lock`. `.dockerignore` keeps `.en
 
 ```bash
 # Standard JSON query
-curl -X POST http://localhost:8002/query \
+curl -X POST http://localhost:8002/v1/query \
   -H "Content-Type: application/json" \
   -d '{"question": "What is the churn model AUC-ROC?"}'
+# The response has "session_id": "..."; send it back to continue the conversation:
+curl -X POST http://localhost:8002/v1/query \
+  -H "Content-Type: application/json" \
+  -d '{"question": "And in Q2?", "session_id": "<session_id from the first answer>"}'
 
 # SSE streaming chat
-curl -N "http://localhost:8002/chat?q=How+does+the+ELT+pipeline+work"
+curl -N "http://localhost:8002/v1/chat?q=How+does+the+ELT+pipeline+work"
 
-# Upload a new document (.txt, .pdf, .docx)
-curl -X POST http://localhost:8002/upload \
+# Upload a new document (.txt, .pdf, .docx, up to 10 MiB)
+curl -X POST http://localhost:8002/v1/upload \
   -F "file=@data/rag_lewis_2020.pdf"
 ```
 
-Include `-H "X-API-Key: <your-key>"` when `API_KEY` is set in `.env`.
+Include `-H "X-API-Key: <your-key>"` when `API_KEY` is set in `.env`. Errors always look like `{"error": {"code": "...", "message": "...", "request_id": "..."}}`; quote the `request_id` (also in the `X-Request-ID` header) when reporting a problem.
 
 ## Configuration
 
@@ -159,14 +164,24 @@ uv run rag config show                          # effective settings as YAML
 RAG__RETRIEVAL__TOP_K=8 uv run rag config show  # PowerShell: $env:RAG__RETRIEVAL__TOP_K = "8"
 ```
 
+Keys and settings you may want to change:
+
+- **LLM keys:** `GEMINI_API_KEY`, and optionally `GROQ_API_KEY` (free key at <https://console.groq.com/keys>) for the fallback model. `RAG__LLM__AGENT_MODEL` picks the chat model as `provider:model` (default `gemini:gemini-3.5-flash-lite`) and `RAG__LLM__FALLBACK_MODELS` the fallbacks. The legacy `ManagerAgent` and `run_*.py` still use `RAG__LLM__PROVIDER` and `RAG__LLM__MODEL_NAME` until Task 16 switches to the agent.
+- **Web search:** optional `TAVILY_API_KEY` (free plan, no card, at <https://app.tavily.com>). Without it, web search uses ddgs.
+- **API limits:** `RAG__API__CORS_ORIGINS` (a JSON list; empty by default), `RAG__API__MAX_UPLOAD_MB` (10), `RAG__API__MAX_QUESTION_CHARS` (4000), `RAG__API__MAX_SESSIONS` (500), `RAG__API__SESSION_IDLE_MINUTES` (30) and `RAG__API__RATE_LIMIT_MAX_CLIENTS` (10000).
+
+All of them are documented in `.env.example`.
+
 ### The `rag` command
 
 | Command | What it does |
 |---|---|
 | `rag config show` | Print the effective settings, secrets masked |
 | `rag serve api [--host] [--port]` | Run the REST API (default `127.0.0.1:8002`) |
-| `rag serve mcp NAME [--transport stdio\|http]` | Run an MCP tool server from `rag_system/mcp_servers/` (Tasks 10 to 12 add them) |
-| `rag eval`, `ingest`, `reindex`, `db`, `llm`, `chat`, `keys`, `admin` | Planned; each says which task builds it |
+| `rag serve mcp NAME [--transport stdio\|http]` | Run an MCP tool server from `rag_system/mcp_servers/`; today `web` |
+| `rag eval retrieval [--matrix FILE] [--gate] [--no-save]` | Measure retrieval on a temporary index; `--gate` compares with `eval/baseline.json` |
+| `rag llm ping` | Send one prompt through each role's chat models and show which one answered |
+| `rag eval agent`, `ingest`, `reindex`, `db`, `chat`, `keys`, `admin` | Planned; each says which task builds it |
 
 ## API & MCP Reference
 
@@ -174,13 +189,23 @@ RAG__RETRIEVAL__TOP_K=8 uv run rag config show  # PowerShell: $env:RAG__RETRIEVA
 
 | Endpoint | Method | Description |
 |---|---|---|
-| `/query` | `POST` | Synchronous question routing and answer synthesis |
-| `/chat` | `GET` | Token-streamed answer via Server-Sent Events (`?q=...`) |
-| `/upload` | `POST` | Multipart upload (`.txt`, `.pdf`, `.docx`) into ChromaDB |
-| `/health` | `GET` | Service status and manager readiness |
+| `/v1/query` | `POST` | Synchronous question routing and answer synthesis; send `session_id` to continue a conversation |
+| `/v1/chat` | `GET` | Token-streamed answer via Server-Sent Events (`?q=...&session_id=...`); the session ID comes back in `X-Session-ID` |
+| `/v1/upload` | `POST` | Multipart upload (`.txt`, `.pdf`, `.docx`, up to 10 MiB) into ChromaDB |
+| `/v1/health` | `GET` | Service status and manager readiness |
 | `/docs` | `GET` | OpenAPI / Swagger UI |
 
-### MCP Server (`:8000`)
+The paths without `/v1` still work until Task 16 and are marked deprecated in `/docs`. See [ADR 0004](docs/adr/0004-versioned-api-contract.md).
+
+### MCP tool servers
+
+Real [Model Context Protocol](https://modelcontextprotocol.io) servers, one per tool. Each runs over stdio (for Claude Desktop and other MCP clients) or Streamable HTTP:
+
+| Server | Command | Tool | Docs |
+|---|---|---|---|
+| Web search | `uv run rag serve mcp web` (stdio) or `--transport http --port 9012` | `web_search(query, max_results=5)` | [docs/mcp-web.md](docs/mcp-web.md) |
+
+### Legacy message bus (`:8000`)
 
 - `GET /mcp/v1/tools` — list registered specialist tools
 - `POST /mcp/v1/tools/{tool_name}/invoke` — invoke a tool by name
@@ -192,22 +217,27 @@ RAG__RETRIEVAL__TOP_K=8 uv run rag config show  # PowerShell: $env:RAG__RETRIEVA
 rag_system/
 ├── settings/               # Typed settings, one module per section (Task 3)
 ├── cli/                    # The `rag` command, one module per command group
-├── tools/, mcp_servers/    # MCP tool logic and thin servers (Tasks 10-12)
+├── tools/                  # MCP tool logic, no MCP imports (web.py: Tavily/ddgs search)
+├── mcp_servers/            # Thin MCP servers over tools/ (web.py)
+├── evaluation/             # rag eval retrieval: golden set, temporary index, metrics, gate
 ├── agents/
 │   ├── manager.py          # JSON routing, memory, guardrails, synthesis
-│   ├── memory.py           # Rolling ConversationMemory window
+│   ├── memory.py           # ConversationMemory and the per-session SessionMemoryStore
 │   ├── specialist.py       # Document retrieval specialist
 │   ├── sql_specialist.py   # Read-only SQLite query specialist
 │   └── web_search.py       # DuckDuckGo specialist with tenacity retries
 ├── api/
-│   └── app.py              # FastAPI REST + SSE server, auth, rate limit, /upload
+│   ├── app.py              # app = create_app()
+│   └── v1/                 # routes, errors, request IDs, auth, rate limit, body limits, upload validation
 ├── knowledge_base/
 │   ├── base_store.py       # BaseVectorStore interface + ChromaVectorStore
 │   ├── loader.py           # .txt, .pdf, .docx loading + recursive chunking
 │   ├── retriever.py        # HybridRetriever (BM25 + Dense + RRF + CrossEncoder)
 │   └── vector_store.py     # ChromaDB cosine wrapper
 ├── llm/
-│   ├── base.py             # BaseLLM & LLMConfig abstractions
+│   ├── chat/               # LangChain chat models, fallbacks, rate limits, usage and cost (Task 13)
+│   ├── pricing.yaml        # List prices per provider and model
+│   ├── base.py             # BaseLLM & LLMConfig abstractions (legacy)
 │   ├── factory.py          # Config-driven provider factory
 │   ├── gemini.py           # Google Gemini backend
 │   ├── ollama.py           # Local Ollama backend
@@ -223,8 +253,8 @@ rag_system/
     └── tracing.py          # Optional Langfuse tracing with no-op fallback
 
 ui/app.py                   # Streamlit chat interface
-eval/                       # Golden QA dataset (30 Qs) & eval runner
-data/                       # Public arXiv PDFs, text corpus, and SQLite demo DB
+eval/                       # Golden set (70 Qs), corpus, matrix, baseline and saved runs
+data/                       # Public arXiv PDFs and the SQLite demo DB
 docs/                       # Sample knowledge-base files & deployment guide
 tests/                      # Unit and integration tests
 run_*.py                    # Entry points (MCP, specialists, API, CLI)
@@ -235,7 +265,7 @@ run_*.py                    # Entry points (MCP, specialists, API, CLI)
 | Component | Choice | Rationale |
 |---|---|---|
 | Vector Store | ChromaDB behind `BaseVectorStore` | Local persistence with zero external infra; swappable via base class |
-| Hybrid Search | BM25 + Cosine Dense + RRF (`k=60`) | Meant to catch exact terms (model names, metrics) that dense search can miss; on the current 30-question set it doesn't beat dense search (see [Retrieval Evaluation](#retrieval-evaluation)) |
+| Hybrid Search | BM25 + Cosine Dense + RRF (`k=60`) | Catches exact terms (model names, metrics) that dense search can miss: +0.073 Recall@5 and +0.045 MRR over dense on the 70-question set (see [Retrieval Evaluation](#retrieval-evaluation)) |
 | Chunking | Recursive (`500` chars, `50` overlap) | Preserves paragraph/sentence boundaries better than fixed slices |
 | LLM Layer | `BaseLLM` + `tenacity` backoff | Provider-agnostic switching between Gemini, OpenAI, and Ollama; resilient to transient 429s |
 | Agent Bus | HTTP/JSON MCP server | Keeps specialists decoupled and independently deployable |
@@ -267,7 +297,8 @@ Install the git hooks once with `uv run pre-commit install`. Before each commit 
 |---|---|
 | `lint` | `ruff check` and `ruff format --check` |
 | `typecheck` | `mypy`: lenient for the existing code, strict for new packages |
-| `test` | `pytest` with coverage; fails below 82% |
+| `test` | `pytest` with coverage; fails below 93% |
+| `retrieval-gate` | `rag eval retrieval --gate`: fails if Recall@5 or MRR drops more than 0.02 below `eval/baseline.json`. No LLM and no secrets; the embedding model is cached |
 | `docker` | builds the image with a fake `.env` in place, then fails if `.env`, a virtual environment, `chroma_db/`, logs or `.git` made it into the image |
 
 Each job installs the exact versions from `uv.lock` with `uv sync --locked`, which also fails if `uv.lock` is out of date with `pyproject.toml`.

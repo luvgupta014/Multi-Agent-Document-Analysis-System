@@ -8,6 +8,9 @@ An architecture decision record (ADR) is a short note about one decision that is
 |---|---|---|---|
 | [0002](0002-uv-lockfile-and-cpu-torch.md) | Manage dependencies with uv and a committed lockfile; install PyTorch from the CPU-only index | Accepted | 2 |
 | [0003](0003-typed-settings-and-cli.md) | One typed settings package read in a fixed order (environment, `.env`, `config.yaml`, defaults), secrets never from `config.yaml`, and one `rag` CLI | Accepted | 3 |
+| [0004](0004-versioned-api-contract.md) | Version the API under `/v1` with one error shape, request IDs and session IDs | Accepted | 4 |
+| [0005](0005-evidence-labels-and-retrieval-gate.md) | Label the golden set with evidence quotes and gate Recall@5 and MRR against a committed baseline in CI | Accepted | 5 |
+| [0013](0013-chat-models-with-fallbacks.md) | LangChain chat models with a fallback chain, one error rule and per-provider rate limits | Accepted | 13 |
 
 ## Naming
 
