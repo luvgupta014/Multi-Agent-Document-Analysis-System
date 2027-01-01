@@ -1,0 +1,12 @@
+# Setups that `rag eval retrieval --matrix eval/matrix.yaml` compares on one corpus and one
+# golden set. Each setup overrides fields of the retrieval, chunking or embedding settings
+# on top of the current settings. Setups with the same chunking and embedding share one
+# index. Add one row per experiment, including the ones that don't help (Task 9).
+setups:
+  - name: dense
+    retrieval: {hybrid: false, rerank: false}
+  - name: hybrid
+    retrieval: {hybrid: true, rerank: false}
+  # Downloads cross-encoder/ms-marco-MiniLM-L-6-v2 (about 90 MB) on first use.
+  - name: hybrid+rerank
+    retrieval: {hybrid: true, rerank: true}
