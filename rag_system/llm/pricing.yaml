@@ -1,0 +1,38 @@
+# List prices of chat models, in US dollars per 1 million tokens, for cost estimates.
+#
+# Free tiers charge nothing. These prices say what the same calls would cost on a paid
+# plan, which is the number that matters once traffic outgrows the free tier.
+# Read by rag_system/llm/chat/pricing.py; a model that isn't listed gets no estimate.
+#
+# Prices change without notice. Check the sources again when you change a model, and
+# update "checked". Output prices include thinking (reasoning) tokens.
+checked: 2027-01-01
+
+providers:
+  gemini:
+    source: https://ai.google.dev/gemini-api/docs/pricing
+    # Paid tier, standard (not batch) text input. Gemini 3.8 and 3.6 Flash cost half
+    # as much until 2026-12-31; these are the prices from 2027-01-01.
+    models:
+      gemini-3.8-flash: {input: 1.50, output: 7.50}
+      gemini-3.6-flash: {input: 1.50, output: 7.50}
+      gemini-3.5-flash-lite: {input: 0.30, output: 2.50}
+      gemini-3.1-flash-lite: {input: 0.25, output: 1.50}
+      gemini-3-flash-preview: {input: 0.50, output: 3.00}
+      gemini-2.5-flash-lite: {input: 0.10, output: 0.40}
+
+  openai_compatible:
+    source: https://console.groq.com/docs/models
+    # Groq's prices. Another OpenAI-compatible server needs its own rows.
+    models:
+      openai/gpt-oss-120b: {input: 0.33, output: 0.71}
+      openai/gpt-oss-20b: {input: 0.17, output: 0.36}
+      qwen/qwen3.8-27b: {input: 0.80, output: 4.00}
+
+  ollama:
+    source: runs on your own machine, so calls cost nothing
+    default: {input: 0, output: 0}
+
+  fake:
+    source: the scripted test model in rag_system/llm/chat/fake.py
+    default: {input: 0, output: 0}
