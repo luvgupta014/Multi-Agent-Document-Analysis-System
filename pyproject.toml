@@ -105,7 +105,8 @@ omit = ["tests/*"]
 show_missing = true
 skip_covered = false
 # Task 1 baseline was 82%. Raise this as coverage grows; the target is 85% by Task 26.
-fail_under = 82
+# Raised to 93 after Wave 1 (93.76% with Tasks 4, 5, 12 and 13 merged).
+fail_under = 93
 
 [tool.ruff]
 target-version = "py312"
@@ -124,7 +125,6 @@ extend-immutable-calls = ["fastapi.File", "fastapi.Form", "fastapi.Depends", "fa
 "rag_system/agents/*.py" = ["BLE001"]
 "rag_system/mcp_server/*.py" = ["BLE001"]
 "rag_system/utils/tracing.py" = ["BLE001"]
-"rag_system/api/app.py" = ["BLE001"]
 "run_*.py" = ["BLE001"]
 
 [tool.mypy]
