@@ -1,0 +1,15 @@
+# Documents that `rag eval retrieval` indexes into a fresh temporary index on every run.
+# The persistent chroma_db/ is never used, so uploaded files can't change the numbers.
+# Paths are relative to base_dir, which is relative to this file.
+# Golden-set questions name their source by file name, so file names must be unique.
+base_dir: ..
+documents:
+  - docs/sample_documents/climate_info.txt
+  - docs/sample_documents/renewable_energy.txt
+  - docs/sample_documents/model_performance_report.txt
+  - docs/sample_documents/data_pipeline_architecture.txt
+  - docs/sample_documents/future_feature_roadmap.txt
+  # Lewis et al. (2020), Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks
+  - data/rag_lewis_2020.pdf
+  # Yao et al. (2022), ReAct: Synergizing Reasoning and Acting in Language Models
+  - data/react_yao_2022.pdf

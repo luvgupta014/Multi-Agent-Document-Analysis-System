@@ -1,137 +1,497 @@
-# Golden QA set for retrieval evaluation
+# Golden set for the retrieval evaluation (format version 2, Task 5).
 #
-# Format per entry:
-#   question:        the user's natural-language question
-#   answer:          concise ground-truth answer (used for Ragas)
-#   relevant_chunks: list of chunk IDs that MUST appear in the top-k results
-#                    to count as a hit (format: "<stem>_chunk_<n>")
+# Labels are evidence, not chunk IDs, so they survive chunking changes. A retrieved chunk
+# is relevant when it comes from `source` (a file name in eval/corpus.yaml) and contains
+# one of the `evidence` quotes. Matching ignores case, repeated whitespace, line breaks,
+# words hyphenated across a line break, and PDF ligatures (rag_system/evaluation/evidence.py).
 #
-# 30 questions across all 5 source documents.
-# Coverage: climate (6), renewable (6), ml_perf (7), pipeline (6), roadmap (5)
+# Fields:
+#   id:          stable lowercase ID; results and notes refer to it
+#   question:    what a user would ask
+#   answer:      short reference answer (for people, and for the agent eval in Task 18)
+#   source:      file that answers it
+#   evidence:    short quotes copied from that file; keep each under ~100 characters so it
+#                fits inside one chunk, and avoid words split across PDF line breaks
+#   answerable:  false for questions the corpus can't answer; these need a `note` saying
+#                why and have no source or evidence. They measure the "not found" case.
+#
+# Contents: the 30 questions of the first golden set (relabeled), 25 on the two PDFs,
+# and 15 plausible but unanswerable questions. Drafted by the Task 5 agent; the owner
+# spot-checks 10 of them (see the Task 5 inbox).
 
+version: 2
 questions:
 
-  # --- climate_info.txt ---
-  - question: "What has been the main driver of climate change since the 1800s?"
+  # --- climate_info.txt (from the first golden set) ---
+  - id: climate-main-driver
+    question: "What has been the main driver of climate change since the 1800s?"
     answer: "Human activities, primarily burning fossil fuels like coal, oil, and gas."
-    relevant_chunks: ["climate_info_chunk_0"]
+    source: climate_info.txt
+    evidence:
+      - "human activities have been the main driver of climate change"
 
-  - question: "By how much has CO2 concentration increased since pre-industrial times?"
+  - id: climate-co2-increase
+    question: "By how much has CO2 concentration increased since pre-industrial times?"
     answer: "Over 40%."
-    relevant_chunks: ["climate_info_chunk_0"]
+    source: climate_info.txt
+    evidence:
+      - "The concentration of CO2 has increased by over 40% since pre-industrial times"
 
-  - question: "What temperature limit does scientific consensus say we must stay under?"
+  - id: climate-temperature-limit
+    question: "What temperature limit does scientific consensus say we must stay under?"
     answer: "1.5°C above pre-industrial levels."
-    relevant_chunks: ["climate_info_chunk_1"]
+    source: climate_info.txt
+    evidence:
+      - "limit warming to 1.5°C above pre-industrial levels"
 
-  - question: "Name three major impacts of climate change."
+  - id: climate-impacts
+    question: "Name three major impacts of climate change."
     answer: "Rising global temperatures, melting polar ice caps, sea level rise."
-    relevant_chunks: ["climate_info_chunk_1"]
+    source: climate_info.txt
+    evidence:
+      - "Major impacts include"
+      - "Melting polar ice caps and glaciers"
 
-  - question: "What individual actions help reduce climate change?"
+  - id: climate-individual-actions
+    question: "What individual actions help reduce climate change?"
     answer: "Reducing energy consumption, using public transport or EVs, eating less meat, recycling."
-    relevant_chunks: ["climate_info_chunk_2"]
+    source: climate_info.txt
+    evidence:
+      - "Individual actions that help"
 
-  - question: "What international agreement coordinates global climate action?"
+  - id: climate-paris-agreement
+    question: "What international agreement coordinates global climate action?"
     answer: "The Paris Agreement."
-    relevant_chunks: ["climate_info_chunk_2"]
+    source: climate_info.txt
+    evidence:
+      - "agreements like the Paris Agreement is crucial for coordinated global action"
 
-  # --- renewable_energy.txt ---
-  - question: "How do solar panels generate electricity?"
+  # --- renewable_energy.txt (from the first golden set) ---
+  - id: renewable-solar-panels
+    question: "How do solar panels generate electricity?"
     answer: "They use photovoltaic cells to convert sunlight directly into electricity."
-    relevant_chunks: ["renewable_energy_chunk_0"]
+    source: renewable_energy.txt
+    evidence:
+      - "Solar panels convert sunlight directly into electricity using photovoltaic cells"
 
-  - question: "What is the main challenge with solar and wind energy?"
-    answer: "Intermittency — they require energy storage solutions."
-    relevant_chunks: ["renewable_energy_chunk_2"]
+  - id: renewable-main-challenge
+    question: "What is the main challenge with solar and wind energy?"
+    answer: "Intermittency: they require energy storage solutions."
+    source: renewable_energy.txt
+    evidence:
+      - "Intermittency of solar and wind (requires energy storage solutions)"
 
-  - question: "What technology does hydroelectric power use?"
+  - id: renewable-hydro
+    question: "What technology does hydroelectric power use?"
     answer: "Flowing water through dams to generate electricity."
-    relevant_chunks: ["renewable_energy_chunk_1"]
+    source: renewable_energy.txt
+    evidence:
+      - "Hydroelectric dams use flowing water to generate electricity"
 
-  - question: "Where is geothermal energy most viable?"
+  - id: renewable-geothermal
+    question: "Where is geothermal energy most viable?"
     answer: "In volcanic regions."
-    relevant_chunks: ["renewable_energy_chunk_1"]
+    source: renewable_energy.txt
+    evidence:
+      - "particularly viable in volcanic regions"
 
-  - question: "What are three benefits of renewable energy?"
+  - id: renewable-benefits
+    question: "What are three benefits of renewable energy?"
     answer: "Reduces greenhouse gas emissions, decreases air pollution, creates jobs."
-    relevant_chunks: ["renewable_energy_chunk_2"]
+    source: renewable_energy.txt
+    evidence:
+      - "Benefits of Renewable Energy"
 
-  - question: "What materials are used in biomass energy production?"
+  - id: renewable-biomass
+    question: "What materials are used in biomass energy production?"
     answer: "Wood, agricultural waste, and dedicated energy crops."
-    relevant_chunks: ["renewable_energy_chunk_1"]
+    source: renewable_energy.txt
+    evidence:
+      - "wood, agricultural waste, and dedicated energy crops"
 
-  # --- model_performance_report.txt ---
-  - question: "What is the AUC-ROC of the churn prediction model in Q3?"
+  # --- model_performance_report.txt (from the first golden set) ---
+  - id: perf-churn-auc
+    question: "What is the AUC-ROC of the churn prediction model in Q3?"
     answer: "0.89"
-    relevant_chunks: ["model_performance_report_chunk_1"]
+    source: model_performance_report.txt
+    evidence:
+      - "AUC-ROC: 0.89"
 
-  - question: "What architecture does the churn model use?"
+  - id: perf-churn-architecture
+    question: "What architecture does the churn model use?"
     answer: "Gradient-boosted decision tree (XGBoost) with 47 engineered features."
-    relevant_chunks: ["model_performance_report_chunk_0"]
+    source: model_performance_report.txt
+    evidence:
+      - "gradient-boosted decision tree architecture (XGBoost)"
 
-  - question: "How many customer records was the churn model trained on?"
+  - id: perf-churn-training-data
+    question: "How many customer records was the churn model trained on?"
     answer: "2.3 million customer records from 18 months of historical data."
-    relevant_chunks: ["model_performance_report_chunk_0"]
+    source: model_performance_report.txt
+    evidence:
+      - "2.3 million customer records"
 
-  - question: "What is the document classifier's overall accuracy?"
+  - id: perf-classifier-accuracy
+    question: "What is the document classifier's overall accuracy?"
     answer: "91.2%"
-    relevant_chunks: ["model_performance_report_chunk_2"]
+    source: model_performance_report.txt
+    evidence:
+      - "Overall accuracy: 91.2%"
 
-  - question: "Which ticket categories have the lowest F1 score in document classification?"
+  - id: perf-classifier-lowest-f1
+    question: "Which ticket categories have the lowest F1 score in document classification?"
     answer: "Billing disputes (F1: 0.73) and technical integration (F1: 0.71)."
-    relevant_chunks: ["model_performance_report_chunk_2"]
+    source: model_performance_report.txt
+    evidence:
+      - '"billing disputes" (F1: 0.73)'
 
-  - question: "What is the recommendation engine's click-through rate?"
-    answer: "4.7% (versus industry average of 3.2%)."
-    relevant_chunks: ["model_performance_report_chunk_3"]
+  - id: perf-recommender-ctr
+    question: "What is the recommendation engine's click-through rate?"
+    answer: "4.7% (versus an industry average of 3.2%)."
+    source: model_performance_report.txt
+    evidence:
+      - "Click-through rate: 4.7%"
 
-  - question: "What is the total monthly cost for model serving infrastructure in Q3?"
+  - id: perf-serving-cost
+    question: "What is the total monthly cost for model serving infrastructure in Q3?"
     answer: "$18,300/month."
-    relevant_chunks: ["model_performance_report_chunk_4"]
+    source: model_performance_report.txt
+    evidence:
+      - "Total: $18,300/month"
 
-  # --- data_pipeline_architecture.txt ---
-  - question: "What ELT pattern does the data pipeline follow?"
-    answer: "Extract, Load, Transform using a modern data stack on cloud infrastructure."
-    relevant_chunks: ["data_pipeline_architecture_chunk_0"]
+  # --- data_pipeline_architecture.txt (from the first golden set) ---
+  - id: pipeline-elt
+    question: "What ELT pattern does the data pipeline follow?"
+    answer: "Extract, Load, Transform, using a modern data stack on cloud infrastructure."
+    source: data_pipeline_architecture.txt
+    evidence:
+      - "follows an ELT (Extract, Load, Transform) pattern"
 
-  - question: "How does the pipeline handle real-time event ingestion?"
-    answer: "Apache Kafka serves as the central message broker; Debezium connectors capture CDC from PostgreSQL."
-    relevant_chunks: ["data_pipeline_architecture_chunk_1"]
+  - id: pipeline-realtime-ingestion
+    question: "How does the pipeline handle real-time event ingestion?"
+    answer: "Apache Kafka is the central message broker; Debezium connectors capture CDC from PostgreSQL."
+    source: data_pipeline_architecture.txt
+    evidence:
+      - "Apache Kafka serves as the central message broker for real-time event ingestion"
 
-  - question: "What are the three data storage zones?"
+  - id: pipeline-storage-zones
+    question: "What are the three data storage zones?"
     answer: "Bronze (raw), Silver (cleaned), Gold (curated)."
-    relevant_chunks: ["data_pipeline_architecture_chunk_2"]
+    source: data_pipeline_architecture.txt
+    evidence:
+      - "Data is organized into three zones"
 
-  - question: "What tool manages SQL transformations in the pipeline?"
+  - id: pipeline-transformations
+    question: "What tool manages SQL transformations in the pipeline?"
     answer: "dbt (data build tool)."
-    relevant_chunks: ["data_pipeline_architecture_chunk_3"]
+    source: data_pipeline_architecture.txt
+    evidence:
+      - "dbt (data build tool) handles all SQL-based transformations"
 
-  - question: "What orchestration tool runs the pipeline DAGs?"
+  - id: pipeline-orchestration
+    question: "What orchestration tool runs the pipeline DAGs?"
     answer: "Apache Airflow, with approximately 120 active DAGs."
-    relevant_chunks: ["data_pipeline_architecture_chunk_4"]
+    source: data_pipeline_architecture.txt
+    evidence:
+      - "Apache Airflow orchestrates the entire pipeline with approximately 120 active DAGs"
 
-  - question: "How is data encrypted in transit in the pipeline?"
+  - id: pipeline-encryption
+    question: "How is data encrypted in transit in the pipeline?"
     answer: "TLS 1.3 for data in transit; AES-256 for data at rest."
-    relevant_chunks: ["data_pipeline_architecture_chunk_5"]
+    source: data_pipeline_architecture.txt
+    evidence:
+      - "All data in transit is encrypted using TLS 1.3"
 
-  # --- future_feature_roadmap.txt ---
-  - question: "What retrieval improvements are planned for the Q4 RAG pipeline?"
+  # --- future_feature_roadmap.txt (from the first golden set) ---
+  - id: roadmap-retrieval-upgrades
+    question: "What retrieval improvements are planned for the Q4 RAG pipeline?"
     answer: "Hybrid search (BM25 + dense embeddings), cross-encoder re-ranking, query decomposition, contextual compression."
-    relevant_chunks: ["future_feature_roadmap_chunk_1"]
+    source: future_feature_roadmap.txt
+    evidence:
+      - "Hybrid search combining dense embeddings with BM25 sparse retrieval"
 
-  - question: "What percentage improvement in retrieval accuracy does Q4 expect?"
-    answer: "30% increase in retrieval accuracy and 25% reduction in hallucination rates."
-    relevant_chunks: ["future_feature_roadmap_chunk_1"]
+  - id: roadmap-expected-improvement
+    question: "What percentage improvement in retrieval accuracy does Q4 expect?"
+    answer: "A 30% increase in retrieval accuracy and a 25% reduction in hallucination rates."
+    source: future_feature_roadmap.txt
+    evidence:
+      - "30% increase in retrieval accuracy"
 
-  - question: "What security improvements are planned for Q4?"
-    answer: "Row-level security, audit logging, PII detection/redaction, SOC 2 Type II prep, API rate limiting."
-    relevant_chunks: ["future_feature_roadmap_chunk_4"]
+  - id: roadmap-security
+    question: "What security improvements are planned for Q4?"
+    answer: "Row-level security, audit logging, PII detection and redaction, SOC 2 Type II preparation, API rate limiting."
+    source: future_feature_roadmap.txt
+    evidence:
+      - "Security improvements planned"
 
-  - question: "How many engineers are allocated to the Q4 RAG pipeline work?"
+  - id: roadmap-rag-engineers
+    question: "How many engineers are allocated to the Q4 RAG pipeline work?"
     answer: "3 engineers for 6 weeks."
-    relevant_chunks: ["future_feature_roadmap_chunk_6"]
+    source: future_feature_roadmap.txt
+    evidence:
+      - "RAG Pipeline: 3 engineers, 6 weeks"
 
-  - question: "What is the target test coverage improvement in Q4 technical debt?"
+  - id: roadmap-test-coverage
+    question: "What is the target test coverage improvement in Q4 technical debt?"
     answer: "From 65% to 85%."
-    relevant_chunks: ["future_feature_roadmap_chunk_5"]
+    source: future_feature_roadmap.txt
+    evidence:
+      - "Test coverage improvement from 65% to 85%"
+
+  # --- rag_lewis_2020.pdf (new in Task 5) ---
+  - id: rag-memories
+    question: "What are the parametric and non-parametric memories in RAG?"
+    answer: "A pre-trained seq2seq model is the parametric memory; a dense vector index of Wikipedia, read by a neural retriever, is the non-parametric memory."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "the non-parametric memory is a dense vector index of Wikipedia"
+
+  - id: rag-sequence-vs-token
+    question: "How do RAG-Sequence and RAG-Token differ?"
+    answer: "RAG-Sequence uses the same retrieved document for the whole output; RAG-Token can use a different document for each token."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "can predict each target token based on a different document"
+      - "uses the same retrieved document to generate the complete sequence"
+
+  - id: rag-retriever-architecture
+    question: "What architecture does RAG's DPR retriever follow?"
+    answer: "A bi-encoder: a BERT-base document encoder and a BERT-base query encoder."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "DPR follows a bi-encoder architecture"
+
+  - id: rag-generator
+    question: "Which generator model does RAG use, and how many parameters does it have?"
+    answer: "BART-large, a pre-trained seq2seq transformer with 400M parameters."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "a pre-trained seq2seq transformer [58] with 400M parameters"
+
+  - id: rag-frozen-parts
+    question: "Which parts of RAG are fine-tuned during training, and which stay fixed?"
+    answer: "The query encoder and the BART generator are fine-tuned; the document encoder and the index stay fixed."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "only fine-tuning the query encoder BERTq and the BART generator"
+
+  - id: rag-wikipedia-chunks
+    question: "How was Wikipedia split into documents for RAG's index?"
+    answer: "Each article was split into disjoint 100-word chunks, 21M documents in total."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "split into disjoint 100-word chunks, to make a total of 21M documents"
+
+  - id: rag-nq-exact-match
+    question: "What Exact Match score does RAG-Sequence reach on Natural Questions?"
+    answer: "44.5."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "RAG-Seq. 44.5 56.8/68.0 45.2 52.2"
+      - "substantially below the 44.5 that RAG-Sequence achieves"
+
+  - id: rag-jeopardy-factuality
+    question: "In the Jeopardy human evaluation, how often was RAG judged more factual than BART?"
+    answer: "In 42.7% of cases; BART was more factual in 7.1%."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "RAG was more factual in 42.7% of cases"
+
+  - id: rag-fever-gap
+    question: "How close does RAG come to the state of the art on FEVER 3-way classification?"
+    answer: "Within 4.3%."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "within 4.3% of state-of-the-art"
+
+  - id: rag-index-hot-swap
+    question: "How accurate was RAG on 2016 world leaders when using the 2016 Wikipedia index?"
+    answer: "70% correct."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "RAG answers 70% correctly using the 2016 index"
+
+  - id: rag-index-memory
+    question: "How much CPU memory does RAG's Wikipedia document index need?"
+    answer: "About 100 GB, or 36 GB after compressing the index with FAISS."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "GB of CPU memory for all of Wikipedia"
+      - "reducing the CPU memory requirement to 36GB"
+
+  - id: rag-training-hardware
+    question: "What hardware were the RAG models trained on?"
+    answer: "Eight 32GB NVIDIA V100 GPUs, with mixed precision."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "32GB NVIDIA V100 GPUs"
+
+  - id: rag-fever-gold-article
+    question: "On FEVER, how often is RAG's top retrieved document from a gold evidence article?"
+    answer: "In 71% of cases; a gold article is in the top 10 in 90%."
+    source: rag_lewis_2020.pdf
+    evidence:
+      - "the top retrieved document is from a gold article in 71% of cases"
+
+  # --- react_yao_2022.pdf (new in Task 5) ---
+  - id: react-idea
+    question: "What does ReAct prompt a language model to generate?"
+    answer: "Verbal reasoning traces and task actions, interleaved."
+    source: react_yao_2022.pdf
+    evidence:
+      - "generate both verbal reasoning traces and actions"
+
+  - id: react-wikipedia-actions
+    question: "Which actions does ReAct's Wikipedia API offer?"
+    answer: "search[entity], lookup[string] and finish[answer]."
+    source: react_yao_2022.pdf
+    evidence:
+      - "a simple Wikipedia web API with three types of actions"
+
+  - id: react-base-model
+    question: "Which language model do the main ReAct experiments prompt?"
+    answer: "A frozen PaLM-540B."
+    source: react_yao_2022.pdf
+    evidence:
+      - "large language model, PaLM-540B"
+
+  - id: react-decision-gains
+    question: "By how much does ReAct beat imitation and reinforcement learning methods on ALFWorld and WebShop?"
+    answer: "By an absolute 34% and 10% in success rate."
+    source: react_yao_2022.pdf
+    evidence:
+      - "absolute success rate of 34% and 10%"
+      - "absolute improvement of 34% and 10%"
+
+  - id: react-hotpotqa-em
+    question: "What exact match score does ReAct get on HotpotQA with PaLM-540B prompting?"
+    answer: "27.4, slightly below CoT's 29.4."
+    source: react_yao_2022.pdf
+    evidence:
+      - "ReAct 27.4 60.9"
+      - "lags behind CoT on HotpotQA (27.4 vs. 29.4)"
+
+  - id: react-best-combination
+    question: "Which prompting methods work best on HotpotQA and on Fever?"
+    answer: "ReAct → CoT-SC on HotpotQA, and CoT-SC → ReAct on Fever."
+    source: react_yao_2022.pdf
+    evidence:
+      - "the best prompting method on HotpotQA and Fever"
+
+  - id: react-cot-sc
+    question: "How is the CoT-SC self-consistency baseline built?"
+    answer: "By sampling 21 CoT trajectories at temperature 0.7 and taking the majority answer."
+    source: react_yao_2022.pdf
+    evidence:
+      - "sampling 21 CoT trajectories with decoding temperature 0.7"
+
+  - id: react-search-errors
+    question: "What share of ReAct's HotpotQA errors come from non-informative search?"
+    answer: "23%."
+    source: react_yao_2022.pdf
+    evidence:
+      - "which counts for 23% of the error cases"
+
+  - id: react-hallucination
+    question: "How do hallucination rates of CoT and ReAct compare on HotpotQA?"
+    answer: "Hallucination is CoT's main failure mode (56%), and CoT's false positive rate is 14% versus 6% for ReAct."
+    source: react_yao_2022.pdf
+    evidence:
+      - "Hallucination is a serious problem for CoT"
+
+  - id: react-finetuning-data
+    question: "How many trajectories were used to fine-tune the smaller PaLM models?"
+    answer: "3,000 trajectories with correct answers, generated by ReAct."
+    source: react_yao_2022.pdf
+    evidence:
+      - "with correct answers generated by ReAct (also for other baselines) to finetune smaller language models"
+
+  - id: react-alfworld-best
+    question: "What is ReAct's best success rate on ALFWorld?"
+    answer: "71%, against 45% for Act and 37% for BUTLER."
+    source: react_yao_2022.pdf
+    evidence:
+      - "the best ReAct trial achieves an average success rate of 71%"
+
+  - id: react-webshop
+    question: "What score and success rate does ReAct reach on WebShop?"
+    answer: "A score of 66.6 and a 40.0% success rate."
+    source: react_yao_2022.pdf
+    evidence:
+      - "ReAct 66.6 40.0"
+
+  # --- Unanswerable: plausible questions the corpus has no answer for (new in Task 5) ---
+  - id: unans-churn-auc-q1
+    question: "What was the AUC-ROC of the churn prediction model in Q1?"
+    answerable: false
+    note: "The report gives the Q3 value (0.89) and the Q2 value (0.84) only."
+
+  - id: unans-serving-cost-q4
+    question: "What will model serving infrastructure cost per month in Q4?"
+    answerable: false
+    note: "Serving costs are reported for Q3 only."
+
+  - id: unans-churned-customers
+    question: "How many customers churned in Q3?"
+    answerable: false
+    note: "The report gives the share the model identified (83%), not a count."
+
+  - id: unans-soc2-date
+    question: "On what date will the SOC 2 Type II audit be completed?"
+    answerable: false
+    note: "The roadmap lists SOC 2 Type II preparation as ongoing, with no date."
+
+  - id: unans-agent-budget
+    question: "What is the dollar budget for the multi-agent framework in Q4?"
+    answerable: false
+    note: "The roadmap gives engineers and weeks, not money."
+
+  - id: unans-warehouse-size
+    question: "How many terabytes does the data warehouse hold in total?"
+    answerable: false
+    note: "Only daily ingest volumes are given."
+
+  - id: unans-vector-database
+    question: "Which vector database does the data pipeline write embeddings to?"
+    answerable: false
+    note: "No vector database is mentioned."
+
+  - id: unans-warming-2100
+    question: "How much is global temperature projected to rise by 2100?"
+    answerable: false
+    note: "The climate overview gives no projection."
+
+  - id: unans-wind-share
+    question: "What share of the world's electricity comes from wind power?"
+    answerable: false
+    note: "The renewable energy overview gives no shares of world electricity."
+
+  - id: unans-solar-price-drop
+    question: "By what percentage did solar panel prices fall last year?"
+    answerable: false
+    note: "The overview says only that solar became more affordable."
+
+  - id: unans-rag-learning-rate
+    question: "What learning rate was used to fine-tune the RAG models?"
+    answerable: false
+    note: "The paper names the optimizer (Adam) and the hardware, but no learning rate."
+
+  - id: unans-rag-squad
+    question: "What Exact Match score does RAG reach on SQuAD?"
+    answerable: false
+    note: "RAG isn't evaluated on SQuAD; SQuAD appears only as the tuning data of the Q-BLEU-1 metric."
+
+  - id: unans-react-gsm8k
+    question: "What accuracy does ReAct reach on the GSM8K math benchmark?"
+    answerable: false
+    note: "ReAct is evaluated on HotpotQA, Fever, ALFWorld and WebShop only."
+
+  - id: unans-react-gpus
+    question: "How many GPUs were used to run ReAct with PaLM-540B?"
+    answerable: false
+    note: "The paper gives no hardware details."
+
+  - id: unans-react-cost
+    question: "How much did it cost in dollars to run ReAct on HotpotQA?"
+    answerable: false
+    note: "No cost is reported."

@@ -1,25 +1,23 @@
 """
-Retrieval evaluation: Recall@k and MRR against the golden QA set.
+Legacy entry point for the retrieval evaluation, kept as a thin wrapper (Task 5).
 
 Usage:
-    # From project root with venv active:
-    python eval/run_eval.py
+    uv run python eval/run_eval.py --no-ragas
 
-    # Adjust k values or skip Ragas with flags:
-    python eval/run_eval.py --k 1 3 5 10 --no-ragas
+This runs `rag eval retrieval` with the current settings: a fresh temporary index of
+eval/corpus.yaml, the evidence-labeled questions in eval/golden_qa.yaml, and results in
+eval/results/<timestamp>_<commit>/. Prefer `uv run rag eval retrieval` directly.
 
-Output:
-    eval/results.md   - full report (overwritten on each run)
-    stdout            - summary table
+Without --no-ragas it then tries the old Ragas step (faithfulness and answer relevancy on
+10 questions). Ragas isn't a project dependency, so the step is normally skipped.
+Task 18 replaces it with the agent evaluation.
 """
 
 import argparse
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
-import yaml
 from loguru import logger
 from pydantic import SecretStr
 
@@ -29,93 +27,16 @@ from pydantic import SecretStr
 PROJECT_ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from rag_system.knowledge_base.retriever import HybridRetriever
-from rag_system.knowledge_base.vector_store import VectorStore
+from rag_system.cli import app
+from rag_system.evaluation.golden import GoldenQuestion
 from rag_system.settings import get_settings, secret_value
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
-
-def load_golden_qa() -> list[dict]:
-    qa_path = Path(__file__).parent / "golden_qa.yaml"
-    with open(qa_path) as f:
-        data = yaml.safe_load(f)
-    return data["questions"]
-
-
-def recall_at_k(retrieved_ids: list[str], relevant_ids: list[str], k: int) -> float:
-    """1.0 if any relevant chunk appears in the top-k retrieved ids, else 0.0."""
-    top_k = set(retrieved_ids[:k])
-    return 1.0 if top_k & set(relevant_ids) else 0.0
-
-
-def reciprocal_rank(retrieved_ids: list[str], relevant_ids: list[str]) -> float:
-    """1/rank of the first relevant chunk; 0 if none found."""
-    relevant_set = set(relevant_ids)
-    for rank, rid in enumerate(retrieved_ids, 1):
-        if rid in relevant_set:
-            return 1.0 / rank
-    return 0.0
-
-
-def run_retrieval_eval(
-    questions: list[dict],
-    vector_store,  # VectorStore or HybridRetriever — both have .search()
-    k_values: list[int],
-) -> dict[str, Any]:
-    """Run recall@k and MRR for all questions."""
-    max_k = max(k_values)
-    recall_sums = {k: 0.0 for k in k_values}
-    rr_sum = 0.0
-    per_question = []
-
-    for item in questions:
-        question = item["question"]
-        relevant = item["relevant_chunks"]
-
-        results = vector_store.search(question, top_k=max_k)
-        retrieved_ids = [r["id"] for r in results]
-
-        recalls = {k: recall_at_k(retrieved_ids, relevant, k) for k in k_values}
-        rr = reciprocal_rank(retrieved_ids, relevant)
-
-        for k in k_values:
-            recall_sums[k] += recalls[k]
-        rr_sum += rr
-
-        per_question.append(
-            {
-                "question": question,
-                "relevant": relevant,
-                "retrieved_top5": retrieved_ids[:5],
-                "recalls": recalls,
-                "rr": round(rr, 4),
-                "top1_similarity": round(results[0]["similarity"], 4) if results else 0.0,
-            }
-        )
-
-    n = len(questions)
-    return {
-        "recall_at_k": {k: round(recall_sums[k] / n, 4) for k in k_values},
-        "mrr": round(rr_sum / n, 4),
-        "n_questions": n,
-        "per_question": per_question,
-    }
-
-
-# ---------------------------------------------------------------------------
-# Ragas evaluation (optional — requires GEMINI_API_KEY and ragas package)
-# ---------------------------------------------------------------------------
-
-
-def run_ragas_eval(questions: list[dict], vector_store: VectorStore) -> dict:
+def run_ragas_eval(questions: list[GoldenQuestion], vector_store: Any) -> dict:
     """
-    Run Ragas faithfulness + answer_relevancy for a sample of questions.
+    Run Ragas faithfulness + answer_relevancy for up to 10 answerable questions.
 
-    Requires: pip install ragas
-    Uses the first 10 questions to keep API costs low.
+    Requires the ragas and datasets packages, which the project doesn't install.
     """
     try:
         from datasets import Dataset
@@ -132,47 +53,44 @@ def run_ragas_eval(questions: list[dict], vector_store: VectorStore) -> dict:
     if not api_key or api_key == "your_gemini_api_key_here":
         return {"skipped": True, "reason": "GEMINI_API_KEY not set"}
 
-    sample = questions[:10]
+    sample = [q for q in questions if q.answerable][:10]
     rows: dict[str, list[Any]] = {"question": [], "answer": [], "contexts": [], "ground_truth": []}
 
     llm = ChatGoogleGenerativeAI(model="gemini-3-flash-preview", google_api_key=api_key)
 
     for item in sample:
-        q = item["question"]
-        results = vector_store.search(q, top_k=5)
+        results = vector_store.search(item.question, top_k=5)
         contexts = [r["content"] for r in results]
 
         # Generate a candidate answer using retrieved context
         context_text = "\n\n".join(contexts[:3])
         prompt = (
             f"Answer the question using only the context below.\n\n"
-            f"Context:\n{context_text}\n\nQuestion: {q}\nAnswer:"
+            f"Context:\n{context_text}\n\nQuestion: {item.question}\nAnswer:"
         )
         try:
             answer = llm.invoke(prompt).content
         except Exception as e:
             answer = f"[Error: {e}]"
 
-        rows["question"].append(q)
+        rows["question"].append(item.question)
         rows["answer"].append(answer)
         rows["contexts"].append(contexts)
-        rows["ground_truth"].append(item["answer"])
+        rows["ground_truth"].append(item.answer)
 
     dataset = Dataset.from_dict(rows)
 
     try:
-        ragas_llm = LangchainLLMWrapper(llm)
-        ragas_emb = LangchainEmbeddingsWrapper(
-            GoogleGenerativeAIEmbeddings(
-                model="models/embedding-001",
-                api_key=SecretStr(api_key),
-            )
-        )
         result = evaluate(
             dataset,
             metrics=[faithfulness, answer_relevancy],
-            llm=ragas_llm,
-            embeddings=ragas_emb,
+            llm=LangchainLLMWrapper(llm),
+            embeddings=LangchainEmbeddingsWrapper(
+                GoogleGenerativeAIEmbeddings(
+                    model="models/embedding-001",
+                    api_key=SecretStr(api_key),
+                )
+            ),
         )
         return {
             "faithfulness": round(float(result["faithfulness"]), 4),
@@ -184,153 +102,42 @@ def run_ragas_eval(questions: list[dict], vector_store: VectorStore) -> dict:
         return {"skipped": True, "reason": str(e)}
 
 
-# ---------------------------------------------------------------------------
-# Report generation
-# ---------------------------------------------------------------------------
+def _ragas_step() -> dict:
+    """Build a temporary index and run Ragas on it, if Ragas is installed."""
+    try:
+        import ragas  # noqa: F401
+    except ImportError as e:
+        return {"skipped": True, "reason": str(e)}
 
-
-def write_results_md(
-    retrieval: dict,
-    ragas: dict,
-    run_time: float,
-    out_path: Path,
-    hybrid: bool = False,
-    rerank: bool = False,
-):
-    k_values = sorted(retrieval["recall_at_k"].keys())
-    recall_header = " | ".join(f"Recall@{k}" for k in k_values)
-    recall_row = " | ".join(str(retrieval["recall_at_k"][k]) for k in k_values)
-
-    mode_label = "Hybrid BM25 + Dense (RRF)" if hybrid else "Dense vector search only"
-    if rerank:
-        mode_label += " + Cross-Encoder"
-
-    ragas_section = ""
-    if ragas.get("skipped"):
-        ragas_section = f"> Ragas skipped: {ragas.get('reason', 'unknown')}\n"
-    else:
-        ragas_section = (
-            f"| Metric | Score |\n"
-            f"|---|---|\n"
-            f"| Faithfulness | {ragas['faithfulness']} |\n"
-            f"| Answer Relevancy | {ragas['answer_relevancy']} |\n"
-            f"| Samples evaluated | {ragas['n_samples']} |\n"
-        )
-
-    md = f"""# Evaluation Results
-
-Generated: {time.strftime("%Y-%m-%d %H:%M:%S")}  
-Questions: {retrieval["n_questions"]}  
-Run time: {run_time:.1f}s
-
-## Retrieval Metrics ({mode_label})
-
-| {recall_header} | MRR |
-|---|---|
-| {recall_row} | {retrieval["mrr"]} |
-
-## Ragas Metrics (LLM-judged, n={ragas.get("n_samples", 0)})
-
-{ragas_section}
-
-## Per-Question Detail
-
-| # | Question | MRR | R@1 | R@3 | R@5 |
-|---|---|---|---|---|---|
-"""
-    for i, pq in enumerate(retrieval["per_question"], 1):
-        q = pq["question"][:60].replace("|", "\\|")
-        r1 = pq["recalls"].get(1, "-")
-        r3 = pq["recalls"].get(3, "-")
-        r5 = pq["recalls"].get(5, "-")
-        md += f"| {i} | {q} | {pq['rr']} | {r1} | {r3} | {r5} |\n"
-
-    md += "\n## Notes\n\n"
-    md += "- Chunk IDs use format `<filename_stem>_chunk_<index>`\n"
-    md += "- Similarity metric: cosine (1 − distance)\n"
-    md += "- Embedding model: all-MiniLM-L6-v2 (384-dim)\n"
-    md += f"- Retrieval mode: {mode_label}\n"
-
-    out_path.write_text(md, encoding="utf-8")
-    logger.info(f"Results written to {out_path}")
-
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
-
-
-def main():
-    parser = argparse.ArgumentParser(description="Run retrieval evaluation")
-    parser.add_argument(
-        "--k",
-        nargs="+",
-        type=int,
-        default=[1, 3, 5, 10],
-        help="k values for Recall@k (default: 1 3 5 10)",
-    )
-    parser.add_argument("--no-ragas", action="store_true", help="Skip Ragas LLM-judged evaluation")
-    parser.add_argument(
-        "--collection", default=None, help="ChromaDB collection name (overrides the settings)"
-    )
-    args = parser.parse_args()
+    from rag_system.evaluation.corpus import load_corpus
+    from rag_system.evaluation.golden import load_golden_set
+    from rag_system.evaluation.index import build_index
 
     settings = get_settings()
-    collection = args.collection or settings.storage.collection_name
-    persist_dir = str(settings.storage.chroma_dir)
-    embed_model = settings.embedding.model_name
+    questions = list(load_golden_set(settings.evaluation.golden_path).questions)
+    corpus = load_corpus(settings.evaluation.corpus_path)
+    with build_index(corpus, settings.embedding, settings.chunking) as index:
+        return run_ragas_eval(questions, index.store)
 
-    logger.info(f"Loading vector store: collection={collection}, persist_dir={persist_dir}")
 
-    # Check the knowledge base has been indexed
-    vs = VectorStore(
-        collection_name=collection,
-        persist_dir=persist_dir,
-        model_name=embed_model,
-    )
-    doc_count = vs.collection.count()
-    if doc_count == 0:
-        logger.error("Knowledge base is empty. Run: python setup_knowledge_base.py")
-        sys.exit(1)
-    logger.info(f"Vector store ready: {doc_count} chunks indexed")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run the retrieval evaluation")
+    parser.add_argument("--no-ragas", action="store_true", help="Skip the Ragas step")
+    args = parser.parse_args(argv)
 
-    # Build retriever (hybrid if enabled in config)
-    hybrid = settings.retrieval.hybrid
-    rerank = settings.retrieval.rerank
-    rrf_k = settings.retrieval.rrf_k
-    logger.info(f"Retriever: hybrid={hybrid}, rerank={rerank}, rrf_k={rrf_k}")
-    retriever = HybridRetriever(vs, hybrid=hybrid, rerank=rerank, rrf_k=rrf_k)
+    exit_code = app(["eval", "retrieval"], standalone_mode=False) or 0
+    if exit_code != 0 or args.no_ragas:
+        return int(exit_code)
 
-    questions = load_golden_qa()
-    logger.info(f"Loaded {len(questions)} golden questions")
-
-    t0 = time.time()
-
-    logger.info("Running retrieval evaluation...")
-    retrieval = run_retrieval_eval(questions, retriever, k_values=args.k)
-
-    ragas = {"skipped": True, "reason": "disabled via --no-ragas"}
-    if not args.no_ragas:
-        logger.info("Running Ragas evaluation (n=10)...")
-        ragas = run_ragas_eval(questions, vs)
-
-    run_time = time.time() - t0
-
-    # Print summary
-    print("\n=== Retrieval Evaluation ===")
-    for k in sorted(retrieval["recall_at_k"]):
-        print(f"  Recall@{k}: {retrieval['recall_at_k'][k]:.4f}")
-    print(f"  MRR:       {retrieval['mrr']:.4f}")
-    if not ragas.get("skipped"):
+    ragas = _ragas_step()
+    if ragas.get("skipped"):
+        print(f"\nRagas skipped: {ragas.get('reason', 'unknown')}")
+    else:
         print(f"\n=== Ragas (n={ragas['n_samples']}) ===")
         print(f"  Faithfulness:     {ragas['faithfulness']:.4f}")
         print(f"  Answer Relevancy: {ragas['answer_relevancy']:.4f}")
-    print(f"\nTotal time: {run_time:.1f}s")
-
-    out_path = Path(__file__).parent / "results.md"
-    write_results_md(retrieval, ragas, run_time, out_path, hybrid=hybrid, rerank=rerank)
-    print(f"\nFull report: {out_path}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
