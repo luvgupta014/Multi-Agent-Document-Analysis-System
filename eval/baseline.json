@@ -1,7 +1,7 @@
 {
-  "created": "2027-01-01T03:42:31Z",
-  "git_commit": "25481d4",
-  "git_dirty": true,
+  "created": "2027-01-01T03:52:19Z",
+  "git_commit": "555b0a5",
+  "git_dirty": false,
   "setup": "current",
   "config_hash": "09d845a02147",
   "corpus_hash": "06dcfa783fabb7853d5a00cafff8ae2d53ee14739d89e6524bd23e8a916ec661",
@@ -15,5 +15,5 @@
     "mrr": 0.7314,
     "ndcg@10": 0.7634
   },
-  "results": "eval/results/20270101T034231Z_25481d4"
+  "results": "eval/results/20270101T035219Z_555b0a5"
 }
