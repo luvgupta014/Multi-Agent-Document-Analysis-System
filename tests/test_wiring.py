@@ -178,7 +178,8 @@ class TestManagerFactoryAndSQLFlow:
 
 class TestLiveUploadWithoutSpecialistAttr:
     async def test_upload_works_with_real_manager_falling_back_to_vector_store(self):
-        from rag_system.api import app as app_module
+        from rag_system.api.v1.app import create_app
+        from rag_system.settings import Settings
 
         mock_llm = MagicMock(spec=BaseLLM)
         real_mgr = ManagerAgent(mcp_url="http://localhost:9999", llm=mock_llm)
@@ -187,14 +188,13 @@ class TestLiveUploadWithoutSpecialistAttr:
         mock_store = MagicMock()
         mock_store.add_documents = MagicMock()
 
-        with (
-            patch.object(app_module, "_manager", real_mgr),
-            patch(
-                "rag_system.knowledge_base.base_store.create_vector_store", return_value=mock_store
-            ),
+        # Task 4: the app is built per test and gets the manager directly.
+        app = create_app(Settings(), manager=real_mgr)
+        with patch(
+            "rag_system.knowledge_base.base_store.create_vector_store", return_value=mock_store
         ):
             async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=app_module.app),
+                transport=httpx.ASGITransport(app=app),
                 base_url="http://test",
             ) as client:
                 resp = await client.post(

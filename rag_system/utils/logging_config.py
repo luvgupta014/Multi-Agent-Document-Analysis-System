@@ -17,7 +17,11 @@ from rag_system.settings import Settings, get_settings
 if TYPE_CHECKING:
     from loguru import Logger
 
-_FILE_FORMAT = "{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}"
+# {extra[request_id]} is the API's X-Request-ID (Task 4), or "-" outside a request.
+_FILE_FORMAT = (
+    "{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {extra[request_id]} | "
+    "{name}:{function}:{line} - {message}"
+)
 
 
 def setup_logging(service_name: str = "app", settings: Settings | None = None) -> Logger:
@@ -31,8 +35,12 @@ def setup_logging(service_name: str = "app", settings: Settings | None = None) -
     obs = (settings or get_settings()).observability
     obs.log_dir.mkdir(parents=True, exist_ok=True)
     logger.remove()
+    logger.configure(extra={"request_id": "-"})
 
-    fmt = "<green>{time:HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan> - {message}"
+    fmt = (
+        "<green>{time:HH:mm:ss}</green> | <level>{level: <8}</level> | {extra[request_id]} | "
+        "<cyan>{name}</cyan> - {message}"
+    )
 
     logger.add(sys.stderr, level=obs.log_level, format=fmt, colorize=True)
 
