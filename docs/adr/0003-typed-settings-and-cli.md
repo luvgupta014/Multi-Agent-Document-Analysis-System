@@ -8,9 +8,11 @@
 
 Configuration was read in many places at once:
 
-- `load_config()` parsed `config.yaml` in several modules.
-- About 40 `os.getenv` calls in the services and scripts read environment variables.
-- `load_dotenv()` loaded `.env` at import time.
+- `load_config()` parsed `config.yaml` in 9 places.
+- 51 `os.getenv` calls in the services and scripts read environment variables.
+- 9 `load_dotenv()` calls loaded `.env` at import time.
+
+That was 13 files in total.
 
 Defaults disagreed. The `similarity_threshold` fallback was 0.0 in `create_vector_store` and 0.3 in the manager. The chunking strategy fallback was `sentence_aware` in one script and `recursive` in the API. Several `config.yaml` keys (`logging.*`, `chunk_overlap`, `file_pattern`) were never read, and nothing was validated. The plan also runs five or more tasks at the same time from Task 4 on, and each of them adds settings and CLI commands. Those additions must not collide in one file.
 
